@@ -36,13 +36,20 @@ class _FeibaAppState extends State<FeibaApp> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedBduss = prefs.getString('feiba_bduss') ?? '';
-      if (savedBduss.isEmpty || !mounted) return;
+      if (savedBduss.isEmpty) {
+        if (mounted) _state.setRestoreMessage('未找到保存的登录凭据');
+        return;
+      }
+      if (!mounted) return;
       final savedStoken = prefs.getString('feiba_stoken') ?? '';
       final savedUid = prefs.getString('feiba_uid') ?? '';
       _state.restorePersistedCredentials(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid);
-      unawaited(_state.connectRemote(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid));
-    } catch (_) {
-      // 无持久化存储（如测试环境）时保持未登录态。
+      final ok = await _state.connectRemote(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid);
+      if (mounted) {
+        _state.setRestoreMessage(ok ? '已自动恢复登录' : '保存的凭据连接失败：${_state.remoteError ?? ''}');
+      }
+    } catch (error) {
+      if (mounted) _state.setRestoreMessage('读取保存凭据失败：$error');
     }
   }
 

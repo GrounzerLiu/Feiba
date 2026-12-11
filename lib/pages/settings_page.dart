@@ -127,7 +127,7 @@ class SettingsPage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.cloud_outlined),
                   title: const Text('账号连接'),
-                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.loggedIn ? '已连接 · 真实接口数据' : '未登录 · 点击选择登录方式'),
+                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.loggedIn ? '已连接 · 真实接口数据' : (state.restoreMessage.isEmpty ? '未登录 · 点击选择登录方式' : '未登录 · ${state.restoreMessage}')),
                   trailing: state.loggedIn ? const Icon(Icons.check_circle_outline) : const Icon(Icons.chevron_right),
                   onTap: () => _showAccountOptions(context, state),
                 ),

@@ -44,6 +44,7 @@ class FeibaState extends ChangeNotifier {
   bool remoteMode = false;
   bool loadingRemote = false;
   String? remoteError;
+  String restoreMessage = '';
 
   TiebaRemoteDataSource? _remote;
 
@@ -169,6 +170,11 @@ class FeibaState extends ChangeNotifier {
       final snapshot = await remote.fetchPersonalized();
       if (snapshot.threads.isEmpty) {
         throw TiebaApiException('匿名推荐流为空');
+      }
+      if (bduss.isNotEmpty) {
+        // 已有凭据恢复/连接在途时，匿名结果不再覆盖登录态数据。
+        client.close();
+        return;
       }
       users = snapshot.users;
       forums = snapshot.forums;
@@ -577,8 +583,9 @@ class FeibaState extends ChangeNotifier {
       await prefs.setString('feiba_stoken', stoken);
       await prefs.setString('feiba_uid', uid);
       await prefs.setString('feiba_tbs', tbs);
-    } catch (_) {
-      // 无持久化存储环境（如测试）静默跳过。
+    } catch (error) {
+      restoreMessage = '保存登录凭据失败：$error';
+      notifyListeners();
     }
   }
 
@@ -599,6 +606,11 @@ class FeibaState extends ChangeNotifier {
     bduss = bdussInput;
     stoken = stokenInput;
     uid = uidInput;
+  }
+
+  void setRestoreMessage(String message) {
+    restoreMessage = message;
+    notifyListeners();
   }
 
   TiebaThread _preserveThreadExtras(TiebaThread incoming) {
