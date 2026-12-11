@@ -59,11 +59,11 @@ class TiebaRemoteDataSource {
   }
 
   /// 主题详情与楼层：POST /c/f/pb/page（OfficialTiebaApi.threadContent 确认过参数）。
-  Future<({TiebaThread thread, List<TiebaUser> users, Forum? forum})> fetchThreadPage(String threadId, {int page = 1}) async {
+  Future<({TiebaThread thread, List<TiebaUser> users, Forum? forum})> fetchThreadPage(String threadId, {int page = 1, bool seeLz = false}) async {
     final root = await client.postForm('/c/f/pb/page', <String, String>{
       'kz': threadId,
       'pn': '$page',
-      'lz': '0',
+      'lz': seeLz ? '1' : '0',
       'st_type': 'tb_frslist',
       'back': '0',
       'floor_rn': '3',
@@ -108,6 +108,7 @@ class TiebaRemoteDataSource {
           content: contentData.text,
           createdAt: _timeOf(post, const <String>['time', 'create_time']),
           likeCount: agreeNum,
+          liked: _intOf(_asMap(post['agree']), const <String>['has_agree']) == 1,
           images: contentData.images,
           subReplies: _mapSubReplies(post, users),
         ));
@@ -301,11 +302,12 @@ class TiebaRemoteDataSource {
   }
 
   /// 吧内主题列表：POST /c/f/frs/page（MiniTiebaApi.forumPage，sort_type 0=按回复时间）。
-  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1, int sortType = 0}) async {
+  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1, int sortType = 0, bool isGood = false}) async {
     final root = await client.postForm('/c/f/frs/page', <String, String>{
       'kw': forumName,
       'pn': '$page',
       'sort_type': '$sortType',
+      if (isGood) 'is_good': '1',
       'q_type': '2',
       'st_type': 'tb_forumlist',
       'with_group': '0',

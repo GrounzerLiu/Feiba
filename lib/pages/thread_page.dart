@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 
@@ -22,6 +23,8 @@ class ThreadPage extends StatefulWidget {
 }
 
 class _ThreadPageState extends State<ThreadPage> {
+  bool _seeLz = false;
+  bool _immersive = false;
 
   @override
   void initState() {
@@ -32,6 +35,115 @@ class _ThreadPageState extends State<ThreadPage> {
       state.recordHistory(widget.threadId);
       unawaited(state.refreshThread(widget.threadId));
     });
+  }
+
+  void _showThreadMenu(BuildContext context, FeibaState state, TiebaThread thread) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SwitchListTile(
+              title: const Text('只看楼主'),
+              value: _seeLz,
+              onChanged: (value) {
+                setState(() => _seeLz = value);
+                Navigator.of(context).pop();
+                unawaited(state.refreshThread(thread.id, seeLz: value));
+              },
+            ),
+            SwitchListTile(
+              title: const Text('沉浸模式'),
+              value: _immersive,
+              onChanged: (value) {
+                setState(() => _immersive = value);
+                Navigator.of(context).pop();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmark_outline),
+              title: Text(thread.favorited ? '取消收藏' : '收藏主题'),
+              onTap: () {
+                Navigator.of(context).pop();
+                state.toggleFavoriteThread(thread.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_outlined),
+              title: const Text('跳页'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _showJumpPageDialog(context, state, thread);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('分享'),
+              onTap: () async {
+                Navigator.of(context).pop();
+                await Clipboard.setData(ClipboardData(text: 'https://tieba.baidu.com/p/${thread.id}'));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('链接已复制')));
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showJumpPageDialog(BuildContext context, FeibaState state, TiebaThread thread) async {
+    final controller = TextEditingController();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('跳页'),
+        content: TextField(controller: controller, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '页码')),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(int.tryParse(controller.text.trim()) ?? 1), child: const Text('跳转')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value < 1 || !context.mounted) return;
+    await state.jumpThreadPage(thread.id, value, seeLz: _seeLz);
+  }
+
+  void _showReplyMenu(BuildContext context, FeibaState state, TiebaThread thread, TiebaReply reply) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('复制'),
+              onTap: () async {
+                Navigator.of(context).pop();
+                await Clipboard.setData(ClipboardData(text: reply.content));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.reply_outlined),
+              title: const Text('回复'),
+              onTap: () async {
+                Navigator.of(context).pop();
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id, quoteId: reply.id)));
+                if (context.mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz));
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openAuthor(BuildContext context, String userId) {
@@ -48,9 +160,6 @@ class _ThreadPageState extends State<ThreadPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(forum.name),
-        actions: <Widget>[
-          FavoriteToggle(favorited: thread.favorited, onTap: () => state.toggleFavoriteThread(thread.id)),
-        ],
       ),
       body: Column(
         children: <Widget>[
@@ -63,9 +172,10 @@ class _ThreadPageState extends State<ThreadPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          GestureDetector(onTap: () => _openAuthor(context, author.id), child: UserAvatar(user: author, radius: 22)),
+                      if (!_immersive)
+                        Row(
+                          children: <Widget>[
+                            GestureDetector(onTap: () => _openAuthor(context, author.id), child: UserAvatar(user: author, radius: 22)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -100,11 +210,11 @@ class _ThreadPageState extends State<ThreadPage> {
                       const SizedBox(height: 8),
                       Row(
                         children: <Widget>[
-                          LikeButton(liked: thread.liked, count: thread.likeCount, onTap: () => state.toggleLikeThread(thread.id)),
                           TextButton.icon(
-                            onPressed: () => state.toggleFavoriteThread(thread.id),
-                            icon: Icon(thread.favorited ? Icons.bookmark : Icons.bookmark_border),
-                            label: Text(thread.favorited ? '已收藏' : '收藏'),
+                            onPressed: () => state.toggleLikeThread(thread.id),
+                            style: TextButton.styleFrom(foregroundColor: thread.liked ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+                            icon: Icon(thread.liked ? Icons.favorite : Icons.favorite_border, size: 16),
+                            label: Text(thread.likeCount > 0 ? formatCount(thread.likeCount) : '', style: const TextStyle(fontSize: 12)),
                           ),
                         ],
                       ),
@@ -129,27 +239,32 @@ class _ThreadPageState extends State<ThreadPage> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id)));
-                  if (mounted) unawaited(state.refreshThread(thread.id));
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: theme.colorScheme.outline),
-                    borderRadius: BorderRadius.circular(10),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id)));
+                        if (mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz));
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+                        child: Text('评论一番', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 8),
-                      Text('写下你的回复…', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                    ],
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    onPressed: () => state.toggleLikeThread(thread.id),
+                    style: TextButton.styleFrom(foregroundColor: thread.liked ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant, padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8)),
+                    icon: Icon(thread.liked ? Icons.favorite : Icons.favorite_border),
+                    label: Text(thread.likeCount > 0 ? formatCount(thread.likeCount) : '', style: const TextStyle(fontSize: 12)),
                   ),
-                ),
+                  IconButton(tooltip: '更多', icon: const Icon(Icons.more_vert), onPressed: () => _showThreadMenu(context, state, thread)),
+                ],
               ),
             ),
           ),
@@ -169,6 +284,20 @@ class _ThreadPageState extends State<ThreadPage> {
     for (var i = 0; i < visibleReplies.length; i++) {
       final reply = visibleReplies[i];
       final replyAuthor = state.userById(reply.authorId);
+      if (_immersive) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(reply.content, style: theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
       rows.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -193,6 +322,7 @@ class _ThreadPageState extends State<ThreadPage> {
                     const SizedBox(height: 4),
                     GestureDetector(
                       onTap: () => _openSubPosts(context, thread, reply),
+                      onLongPress: () => _showReplyMenu(context, state, thread, reply),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
@@ -216,7 +346,12 @@ class _ThreadPageState extends State<ThreadPage> {
                   ],
                 ),
               ),
-              LikeButton(liked: reply.liked, count: reply.likeCount, onTap: () => state.toggleLikeReply(thread.id, reply.id)),
+              TextButton.icon(
+                onPressed: () => state.toggleLikeReply(thread.id, reply.id),
+                style: TextButton.styleFrom(foregroundColor: reply.liked ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+                icon: Icon(reply.liked ? Icons.favorite : Icons.favorite_border, size: 16),
+                label: Text(reply.likeCount > 0 ? formatCount(reply.likeCount) : '', style: const TextStyle(fontSize: 12)),
+              ),
             ],
           ),
         ),

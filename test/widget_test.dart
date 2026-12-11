@@ -44,7 +44,7 @@ void main() {
 
     expect(find.text('共 3 条回复'), findsOneWidget);
 
-    await tester.tap(find.text('写下你的回复…'));
+    await tester.tap(find.text('评论一番'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '这是测试回复内容');
     await tester.tap(find.text('发送'));

@@ -457,6 +457,26 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> jumpThreadPage(String threadId, int page, {bool seeLz = false}) async {
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    try {
+      final result = await remote.fetchThreadPage(threadId, page: page, seeLz: seeLz);
+      _mergeUsers(result.users);
+      _threadPages[threadId] = page;
+      final index = threads.indexWhere((thread) => thread.id == threadId);
+      if (index >= 0) {
+        threads[index] = _preserveThreadExtras(result.thread);
+      } else {
+        threads.insert(0, result.thread);
+      }
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
   Future<void> refreshMyProfile() async {
     final remote = _remote;
     if (!remoteMode || remote == null || !loggedIn || uid.isEmpty) return;
@@ -494,11 +514,11 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshThread(String threadId) async {
+  Future<void> refreshThread(String threadId, {bool seeLz = false}) async {
     final remote = _remote;
     if (!remoteMode || remote == null) return;
     try {
-      final result = await remote.fetchThreadPage(threadId);
+      final result = await remote.fetchThreadPage(threadId, seeLz: seeLz);
       _mergeUsers(result.users);
       final forum = result.forum;
       if (forum != null && forum.id.isNotEmpty) {
@@ -550,6 +570,41 @@ class FeibaState extends ChangeNotifier {
       notifyListeners();
       return target?.subReplies ?? const <TiebaReply>[];
     }
+  }
+
+  final Map<String, List<TiebaThread>> _goodThreadsByForum = <String, List<TiebaThread>>{};
+  final Map<String, int> _goodForumPages = <String, int>{};
+
+  List<TiebaThread> goodThreadsOfForum(String forumId) {
+    final remoteThreads = _goodThreadsByForum[forumId];
+    if (remoteThreads != null && remoteThreads.isNotEmpty) return remoteThreads;
+    if (remoteMode) return const <TiebaThread>[];
+    final local = threadsOfForum(forumId).toList();
+    local.sort((a, b) => b.likeCount.compareTo(a.likeCount));
+    return local;
+  }
+
+  Future<void> refreshForumGoodThreads(String forumId, {bool loadMore = false}) async {
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    final forum = forumById(forumId);
+    final page = loadMore ? (_goodForumPages[forumId] ?? 1) : 1;
+    try {
+      final snapshot = await remote.fetchForumThreads(forum.name, forumId: forumId, page: page, isGood: true);
+      _mergeUsers(snapshot.users);
+      _goodForumPages[forumId] = page + 1;
+      final fresh = snapshot.threads.map(_preserveThreadExtras).toList();
+      if (page == 1) {
+        _goodThreadsByForum[forumId] = fresh;
+      } else {
+        final existing = (_goodThreadsByForum[forumId] ?? const <TiebaThread>[]).map((thread) => thread.id).toSet();
+        _goodThreadsByForum[forumId] = <TiebaThread>[...?_goodThreadsByForum[forumId], ...fresh.where((thread) => !existing.contains(thread.id))];
+      }
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
   }
 
   /// 拉取/续拉单个吧的主题列表（page 计数内部维护；sortType 切换时回到第一页）。

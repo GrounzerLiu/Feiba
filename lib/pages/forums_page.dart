@@ -87,7 +87,14 @@ class ForumDetailPage extends StatefulWidget {
   State<ForumDetailPage> createState() => _ForumDetailPageState();
 }
 
-class _ForumDetailPageState extends State<ForumDetailPage> {
+class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProviderStateMixin {
+  late final TabController _tabController = TabController(length: 2, vsync: this);
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
   @override
   void initState() {
     super.initState();
@@ -96,8 +103,39 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
         final scope = FeibaScope.of(context);
         scope.recordForumHistory(widget.forumId);
         scope.refreshForumThreads(widget.forumId);
+        scope.refreshForumGoodThreads(widget.forumId);
       }
     });
+  }
+
+  Widget _threadList(BuildContext context, FeibaState state, List<TiebaThread> threads, VoidCallback onLoadMore) {
+    if (threads.isEmpty) {
+      return const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧');
+    }
+    return RefreshIndicator(
+      onRefresh: () async => onLoadMore(),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 24),
+        itemCount: threads.length + (state.remoteMode ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == threads.length) {
+            return Center(child: TextButton(onPressed: onLoadMore, child: const Text('加载更多主题')));
+          }
+          final thread = threads[index];
+          return ThreadCard(
+            thread: thread,
+            forum: state.forumById(thread.forumId),
+            author: state.userById(thread.authorId),
+            onTap: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+            },
+            onLike: () => state.toggleLikeThread(thread.id),
+            onFavorite: () => state.toggleFavoriteThread(thread.id),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -129,9 +167,12 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
             ],
           ),
         ],
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const <Widget>[Tab(text: '最新'), Tab(text: '精华')],
+        ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+      body: Column(
         children: <Widget>[
           Card(
             margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -194,29 +235,22 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
               ),
             ),
           ),
-          const SectionTitle('主题列表'),
-          if (threads.isEmpty)
-            const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧')
-          else
-                      ListTile(
+          ListTile(
             leading: const Icon(Icons.gavel_outlined),
             title: const Text('吧规'),
             subtitle: const Text('查看本吧规则'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumRulePage(forum: forum))),
           ),
-          ...threads.map((thread) => ThreadCard(
-              thread: thread,
-              forum: forum,
-              author: state.userById(thread.authorId),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
-              },
-              onLike: () => state.toggleLikeThread(thread.id),
-              onFavorite: () => state.toggleFavoriteThread(thread.id),
-            )),
-          if (state.remoteMode && threads.isNotEmpty)
-            Center(child: TextButton(onPressed: () => state.refreshForumThreads(forumId), child: const Text('加载更多主题'))),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: <Widget>[
+                _threadList(context, state, threads, () => state.refreshForumThreads(forumId)),
+                _threadList(context, state, state.goodThreadsOfForum(forumId), () => state.refreshForumGoodThreads(forumId, loadMore: true)),
+              ],
+            ),
+          ),
         ],
       ),
     );
