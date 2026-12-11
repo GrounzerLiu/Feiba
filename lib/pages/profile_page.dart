@@ -19,7 +19,7 @@ class ProfilePage extends StatelessWidget {
     final user = state.currentUser;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('我的')),
+      appBar: AppBar(title: const Text('我')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
@@ -90,9 +90,9 @@ class ProfilePage extends StatelessWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: <Widget>[
-                      _StatItem(value: state.followedForums.length.toString(), label: '关注的吧'),
-                      _StatItem(value: state.favoriteThreads.length.toString(), label: '收藏的主题'),
-                      _StatItem(value: state.threadsOfUser(user.id).length.toString(), label: '发表的主题'),
+                      _StatItem(value: user.followingCount.toString(), label: '关注'),
+                      _StatItem(value: user.fansCount.toString(), label: '粉丝'),
+                      _StatItem(value: user.postCount.toString(), label: '回贴'),
                     ],
                   ),
                   if (state.syncMessage.isNotEmpty) ...<Widget>[

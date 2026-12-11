@@ -11,6 +11,9 @@ class TiebaUser {
     this.isFollowing = false,
     this.avatarUrl,
     this.portrait,
+    this.followingCount = 0,
+    this.fansCount = 0,
+    this.postCount = 0,
   });
 
   final String id;
@@ -28,7 +31,16 @@ class TiebaUser {
   /// 贴吧 portrait 哈希（远程关注用户时需要）。
   final String? portrait;
 
-  TiebaUser copyWith({String? name, bool? isFollowing, String? avatarUrl, String? portrait}) {
+  /// 关注数（官方 profile concern_num，我的页统计用）。
+  final int followingCount;
+
+  /// 粉丝数（官方 profile fans_num，我的页统计用）。
+  final int fansCount;
+
+  /// 回贴数（官方 profile post_num，我的页统计用）。
+  final int postCount;
+
+  TiebaUser copyWith({String? name, bool? isFollowing, String? avatarUrl, String? portrait, int? followingCount, int? fansCount, int? postCount}) {
     return TiebaUser(
       id: id,
       name: name ?? this.name,
@@ -38,6 +50,9 @@ class TiebaUser {
       isFollowing: isFollowing ?? this.isFollowing,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       portrait: portrait ?? this.portrait,
+      followingCount: followingCount ?? this.followingCount,
+      fansCount: fansCount ?? this.fansCount,
+      postCount: postCount ?? this.postCount,
     );
   }
 }

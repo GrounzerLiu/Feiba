@@ -18,7 +18,7 @@ class HomePage extends StatelessWidget {
     final followed = state.followedForums;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Feiba', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text('首页', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: <Widget>[
           IconButton(
             tooltip: '搜索',

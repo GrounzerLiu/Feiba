@@ -11,10 +11,10 @@ void main() {
     await tester.pumpWidget(FeibaApp(repository: SeedTiebaRepository()));
     await tester.pump();
 
-    expect(find.text('Feiba'), findsOneWidget);
-    expect(find.text('首页'), findsOneWidget);
-    expect(find.text('探索'), findsWidgets);
-    expect(find.text('通知'), findsWidgets);
+    expect(find.text('首页'), findsWidgets);
+    expect(find.text('动态'), findsWidgets);
+    expect(find.text('消息'), findsWidgets);
+    expect(find.text('我'), findsWidgets);
     expect(find.byType(ThreadCard), findsWidgets);
   });
 
@@ -22,7 +22,7 @@ void main() {
     await tester.pumpWidget(FeibaApp(repository: SeedTiebaRepository()));
     await tester.pump();
 
-    await tester.tap(find.text('我的').first);
+    await tester.tap(find.text('我').first);
     await tester.pump();
 
     final followedTile = find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(ListTile, '关注的吧'));

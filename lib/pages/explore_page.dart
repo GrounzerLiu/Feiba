@@ -28,7 +28,7 @@ class _ExplorePageState extends State<ExplorePage> with SingleTickerProviderStat
       final followedIds = state.followedForums.map((forum) => forum.id).toSet();
       return state.threads.where((thread) => followedIds.contains(thread.forumId)).toList();
     }
-    if (index == 1) {
+    if (index == 2) {
       final sorted = <TiebaThread>[...state.threads];
       sorted.sort((a, b) => b.likeCount.compareTo(a.likeCount));
       return sorted;
@@ -64,7 +64,7 @@ class _ExplorePageState extends State<ExplorePage> with SingleTickerProviderStat
     final state = FeibaScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('探索'),
+        title: const Text('动态'),
         actions: <Widget>[
           IconButton(
             tooltip: '搜索',
@@ -76,7 +76,7 @@ class _ExplorePageState extends State<ExplorePage> with SingleTickerProviderStat
         ],
         bottom: TabBar(
           controller: _tabController,
-          tabs: const <Widget>[Tab(text: '关注'), Tab(text: '热门'), Tab(text: '推荐')],
+          tabs: const <Widget>[Tab(text: '关注'), Tab(text: '推荐'), Tab(text: '热榜')],
         ),
       ),
       body: Column(
