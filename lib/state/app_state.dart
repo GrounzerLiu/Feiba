@@ -435,6 +435,48 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String get serviceCuid => _remote?.client.deviceIds.cuid ?? '';
+
+  String get serviceCuidGalaxy2 => _remote?.client.deviceIds.cuidGalaxy2 ?? '';
+
+  Future<void> refreshNotifications() async {
+    final remote = _remote;
+    if (!remoteMode || remote == null || !loggedIn) return;
+    try {
+      final snapshot = await remote.fetchNotifications();
+      final userById = <String, TiebaUser>{for (final user in users) user.id: user};
+      for (final user in snapshot.users) {
+        userById[user.id] = user;
+      }
+      users = userById.values.toList();
+      notifications = snapshot.items;
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshMyProfile() async {
+    final remote = _remote;
+    if (!remoteMode || remote == null || !loggedIn || uid.isEmpty) return;
+    try {
+      final profileUser = await remote.fetchMyProfile(tbs: tbs, uid: uid);
+      if (profileUser == null) return;
+      final index = users.indexWhere((user) => user.id == uid);
+      if (index >= 0) {
+        users[index] = profileUser;
+      } else {
+        users.insert(0, profileUser);
+      }
+      currentUserId = uid;
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
   Future<void> refreshHomeForums() async {
     final remote = _remote;
     if (!remoteMode || remote == null || !loggedIn || uid.isEmpty) return;

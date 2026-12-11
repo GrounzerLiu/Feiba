@@ -32,13 +32,25 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
     if (items.isEmpty) {
       return EmptyState(icon: Icons.notifications_none_outlined, message: state.remoteMode ? '暂无通知' : '登录后可查看通知');
     }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (state.remoteMode) await state.refreshNotifications();
+      },
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: items.length,
       separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
       itemBuilder: (context, index) {
         final item = items[index];
         final sender = state.userById(item.fromUserId ?? '');
+        if (state.isBlocked(sender.id)) {
+          return ListTile(
+            leading: UserAvatar(user: sender, radius: 20),
+            title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: const Text('对方已被屏蔽', maxLines: 1, overflow: TextOverflow.ellipsis),
+          );
+        }
         final scheme = theme.colorScheme;
         return ListTile(
           leading: UserAvatar(user: sender, radius: 20),
@@ -62,6 +74,7 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
           },
         );
       },
+      ),
     );
   }
 

@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'account_login.dart';
-import 'forums_page.dart';
 import 'history_page.dart';
 import 'settings_page.dart';
-import 'sign_page.dart';
 import 'thread_page.dart';
 import 'follow_list_page.dart';
+import 'about_page.dart';
+import 'theme_settings_page.dart';
+import 'webview_page.dart';
 
 /// 「我的」页：当前用户资料、统计与常用入口。
 class ProfilePage extends StatelessWidget {
@@ -20,39 +21,36 @@ class ProfilePage extends StatelessWidget {
     final user = state.currentUser;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('我')),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          if (state.loggedIn) await state.refreshMyProfile();
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
           if (!state.loggedIn)
-            Card(
-              margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            InkWell(
+              onTap: () => showAccountLoginOptions(context, state),
               child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                child: Row(
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        CircleAvatar(radius: 26, backgroundColor: theme.colorScheme.surfaceContainerHighest, child: Icon(Icons.person_outline, color: theme.colorScheme.onSurfaceVariant)),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text('未登录', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 4),
-                              Text('登录后可同步你的吧、收藏与通知；未登录时可匿名浏览推荐流与主题详情。', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                            ],
-                          ),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Text('点击登录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Text('登录后可同步你的吧、收藏与通知', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => showAccountLoginOptions(context, state),
-                      icon: const Icon(Icons.login),
-                      label: const Text('去登录'),
+                    const SizedBox(width: 16),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, shape: BoxShape.circle),
+                      child: Icon(Icons.account_circle, color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -66,35 +64,48 @@ class ProfilePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      UserAvatar(user: user, radius: 30),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Flexible(child: Text(user.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))),
-                                const SizedBox(width: 8),
-                                LevelBadge(level: user.level),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(user.signature, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                          ],
+                  InkWell(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id))),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(user.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 4),
+                              Text(user.signature.isEmpty ? '暂无简介' : user.signature, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 16),
+                        UserAvatar(user: user, radius: 32),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: <Widget>[
-                      _StatItem(value: user.followingCount.toString(), label: '关注'),
-                      _StatItem(value: user.fansCount.toString(), label: '粉丝'),
-                      _StatItem(value: user.postCount.toString(), label: '回贴'),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                    decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FollowListPage())),
+                            child: Column(
+                              children: <Widget>[
+                                Text(user.followingCount.toString(), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                                Text('关注', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const VerticalDivider(width: 1, thickness: 1),
+                        _StatItem(value: user.fansCount.toString(), label: '粉丝'),
+                        const VerticalDivider(width: 1, thickness: 1),
+                        _StatItem(value: user.postCount.toString(), label: '回贴'),
+                      ],
+                    ),
                   ),
                   if (state.syncMessage.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10),
@@ -104,97 +115,65 @@ class ProfilePage extends StatelessWidget {
               ),
             ),
           ),
-          const SectionTitle('常用入口'),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
+          if (state.loggedIn)
+            ListTile(
+              leading: const Icon(Icons.favorite_border),
+              title: const Text('我的收藏'),
+              subtitle: Text('${state.favoriteThreads.length} 篇主题帖'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FavoritesPage())),
+            ),
+          ListTile(
+            leading: const Icon(Icons.watch_later_outlined),
+            title: const Text('历史记录'),
+            subtitle: Text('${state.historyThreads.length} 条浏览记录'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryPage())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.brush_outlined),
+            title: const Text('主题'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                ListTile(
-                  leading: const Icon(Icons.bookmark_outline),
-                  title: const Text('我的收藏'),
-                  subtitle: Text('${state.favoriteThreads.length} 篇主题帖'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FavoritesPage()));
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.forum_outlined),
-                  title: const Text('关注的吧'),
-                  subtitle: Text('${state.followedForums.length} 个社区'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ForumsPage()));
-                  },
-                ),
-                if (state.loggedIn) ...<Widget>[
-                  const Divider(height: 1, indent: 56),
-                  ListTile(
-                    leading: const Icon(Icons.person_outline),
-                    title: const Text('我的主页'),
-                  subtitle: const Text('查看自己发表的主题'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
-                  },
-                  ),
-                ],
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: const Text('历史记录'),
-                  subtitle: Text('${state.historyThreads.length} 条浏览记录'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryPage()));
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.event_available_outlined),
-                  title: const Text('吧签到'),
-                  subtitle: Text(state.loggedIn ? '给已关注的吧签到' : '登录后可签到'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignPage()));
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.cloud_outlined),
-                  title: const Text('账号连接'),
-                  subtitle: Text(state.loggedIn ? '已连接贴吧账号 · 真实接口数据' : '未登录 · 点击去登录'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
-                  },
-                ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('设置'),
-                  subtitle: const Text('主题、字号与昵称'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
-                  },
+                Text('夜间模式', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                const SizedBox(width: 16),
+                Switch(
+                  value: state.themeMode == ThemeMode.dark || (state.themeMode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark),
+                  onChanged: (value) => state.setThemeMode(value ? ThemeMode.dark : ThemeMode.light),
                 ),
               ],
             ),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage())),
           ),
-          const SectionTitle('关于'),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('关于 Feiba'),
-              subtitle: Text(state.loggedIn ? 'Feiba Flutter 版 · 真实接口数据' : 'Feiba Flutter 版 · 未登录'),
+          if (state.loggedIn)
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: const Text('服务中心'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _showAbout(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WebViewPage(
+                    initialUrl: 'https://tieba.baidu.com/mo/q/hybrid-main-service/uegServiceCenter?cuid=${state.serviceCuid}&cuid_galaxy2=${state.serviceCuidGalaxy2}&cuid_gid=&timestamp=${DateTime.now().millisecondsSinceEpoch}&_client_version=12.52.1.0&nohead=1',
+                  ),
+                ),
+              ),
             ),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16), child: Divider(height: 1)),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('设置'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage())),
           ),
-        ],
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('关于'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage())),
+          ),
+          ],
+        ),
       ),
     );
   }
@@ -218,17 +197,6 @@ class _StatItem extends StatelessWidget {
       ),
     );
   }
-}
-
-void _showAbout(BuildContext context) {
-  showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('关于 Feiba'),
-      content: const Text('Feiba 是参考 TiebaLite 产品形态的 Flutter 复刻版（Android 与 Windows 双平台）。当前已接入贴吧部分真实 JSON 接口（签名、推荐流、主题详情、楼中楼、点赞、关注用户、通知）；未填 BDUSS 时使用本地种子数据。发帖、回帖、收藏帖与 protobuf 接口尚未移植。'),
-      actions: <Widget>[TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了'))],
-    ),
-  );
 }
 
 /// 用户主页：资料、关注按钮与该用户发表的主题。
@@ -304,9 +272,14 @@ class UserProfilePage extends StatelessWidget {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: GestureDetector(
+                    child: InkWell(
                       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FollowListPage())),
-                      child: _StatItem(value: user.followingCount.toString(), label: '关注'),
+                      child: Column(
+                        children: <Widget>[
+                          Text(user.followingCount.toString(), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                          Text('关注', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(child: _StatItem(value: user.fansCount.toString(), label: '粉丝')),

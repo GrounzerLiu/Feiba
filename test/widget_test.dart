@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feiba/app.dart';
-import 'package:feiba/pages/profile_page.dart';
 import 'package:feiba/repositories/tieba_repository.dart';
 
 void main() {
@@ -18,26 +17,16 @@ void main() {
     expect(find.byType(GridView), findsWidgets);
   });
 
-  testWidgets('profile followed forums entry lists seeded forums', (tester) async {
+  testWidgets('home followed forum grid opens forum detail', (tester) async {
     await tester.pumpWidget(FeibaApp(repository: SeedTiebaRepository()));
     await tester.pump();
 
-    await tester.tap(find.text('我').first);
-    await tester.pump();
-
-    final followedTile = find.descendant(of: find.byType(ProfilePage), matching: find.widgetWithText(ListTile, '关注的吧'));
-    await tester.ensureVisible(followedTile);
-    await tester.pump();
-    await tester.tap(followedTile);
+    expect(find.text('签到'), findsNothing);
+    await tester.tap(find.text('技术分享吧'));
     await tester.pumpAndSettle();
 
-    expect(find.text('全部的吧'), findsWidgets);
-    for (var i = 0; i < 3; i++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -250));
-      await tester.pump();
-    }
+    expect(find.text('签到'), findsOneWidget);
     expect(find.text('技术分享吧'), findsWidgets);
-    expect(find.text('摄影入门吧'), findsWidgets);
   });
 
   testWidgets('reply flow appends a reply on thread page', (tester) async {
