@@ -36,16 +36,19 @@ class _HomePageState extends State<HomePage> {
 
   Widget _headerChip(String text, {bool invert = false}) {
     final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(left: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(left: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
         color: invert ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(100),
       ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: invert ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant),
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: invert ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant),
+        ),
       ),
     );
   }
@@ -123,31 +126,34 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _forumItem(BuildContext context, FeibaState state, Forum forum, bool isTop) {
+  Widget _forumItem(BuildContext context, FeibaState state, Forum forum, bool isTop, {bool showAvatar = true}) {
     final theme = Theme.of(context);
     return InkWell(
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id))),
       onLongPress: () => _showForumMenu(context, state, forum, isTop),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: <Widget>[
-            _forumAvatar(forum, 40),
-            const SizedBox(width: 14),
+            if (showAvatar) ...<Widget>[_forumAvatar(forum, 40), const SizedBox(width: 14)],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Text(forum.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 2),
-                  Text(
-                    '热度 ${formatCount(forum.hotNum)}',
-                    softWrap: false,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10),
-                  ),
+                  if (showAvatar) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      '热度 ${formatCount(forum.hotNum)}',
+                      softWrap: false,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -170,6 +176,7 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
+        ),
     );
   }
 
@@ -295,29 +302,29 @@ class _HomePageState extends State<HomePage> {
             if (topForums.isNotEmpty) ...<Widget>[
               Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: _headerChip('置顶的吧', invert: true)),
               if (_listSingle)
-                Column(children: topForums.map((forum) => _forumItem(context, state, forum, true)).toList())
+                Column(children: topForums.map((forum) => _forumItem(context, state, forum, true, showAvatar: true)).toList())
               else
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, childAspectRatio: 1.6),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, mainAxisExtent: 64),
                   itemCount: topForums.length,
-                  itemBuilder: (context, index) => _forumItem(context, state, topForums[index], true),
+                  itemBuilder: (context, index) => _forumItem(context, state, topForums[index], true, showAvatar: false),
                 ),
             ],
             if (showHistory || topForums.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: _headerChip('全部的吧')),
             if (followed.isEmpty && state.loggedIn)
               const Padding(padding: EdgeInsets.fromLTRB(16, 24, 16, 8), child: EmptyState(icon: Icons.forum_outlined, message: '还没关注任何吧，去「动态」页面逛逛再关注几个'))
             else if (_listSingle)
-              Column(children: regularForums.map((forum) => _forumItem(context, state, forum, false)).toList())
+              Column(children: regularForums.map((forum) => _forumItem(context, state, forum, false, showAvatar: true)).toList())
             else
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 padding: EdgeInsets.zero,
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, childAspectRatio: 1.6),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, mainAxisExtent: 64),
                 itemCount: regularForums.length,
-                itemBuilder: (context, index) => _forumItem(context, state, regularForums[index], false),
+                itemBuilder: (context, index) => _forumItem(context, state, regularForums[index], false, showAvatar: false),
               ),
           ],
         ),
