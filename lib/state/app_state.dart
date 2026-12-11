@@ -213,15 +213,23 @@ class FeibaState extends ChangeNotifier {
         throw TiebaApiException('推荐流为空，可能 BDUSS 已失效或签名参数被拒绝');
       }
       final usersMap = <String, TiebaUser>{for (final user in snapshot.users) user.id: user};
-      final profile = await remote.fetchMyProfile();
+      final loginInfo = await remote.fetchLoginInfo();
+      if (loginInfo != null) {
+        uid = loginInfo.uid;
+        client.uid = loginInfo.uid;
+        if (loginInfo.tbs.isNotEmpty) tbs = loginInfo.tbs;
+      }
+      final profile = await remote.fetchMyProfile(tbs: tbs, uid: uid);
       if (profile != null) {
         usersMap[profile.id] = profile;
         currentUserId = profile.id;
         uid = profile.id;
         client.uid = profile.id;
       } else {
-        usersMap.putIfAbsent('me', () => const TiebaUser(id: 'me', name: '我（已连接）', level: 0, signature: '贴吧账号已连接', colorSeed: 0xFF2F7D6B));
-        currentUserId = 'me';
+        final fallbackId = uid.isNotEmpty ? uid : 'me';
+        final fallbackName = (loginInfo != null && loginInfo.nameShow.isNotEmpty) ? loginInfo.nameShow : '我（已连接）';
+        usersMap.putIfAbsent(fallbackId, () => TiebaUser(id: fallbackId, name: fallbackName, level: 0, signature: '贴吧账号已连接', colorSeed: 0xFF2F7D6B, portrait: loginInfo?.portrait ?? ''));
+        currentUserId = fallbackId;
       }
       try {
         tbs = await client.fetchTbs();
@@ -262,6 +270,15 @@ class FeibaState extends ChangeNotifier {
           }
         } catch (_) {
           // 收藏列表尽力而为，失败不阻断连接。
+        }
+      }
+      if (uid.isNotEmpty) {
+        try {
+          final mine = (await remote.fetchUserPosts(uid)).threads;
+          final existingIds = mergedThreads.map((thread) => thread.id).toSet();
+          mergedThreads.addAll(mine.where((thread) => !existingIds.contains(thread.id)));
+        } catch (_) {
+          // 我的主题尽力而为，失败不阻断连接。
         }
       }
       users = usersMap.values.toList();

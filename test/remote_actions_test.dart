@@ -65,4 +65,30 @@ void main() {
     expect(result.threads.single.title, '搜到的帖');
     expect(result.users.map((user) => user.name), contains('目标用户'));
   });
+
+  test('fetchLoginInfo maps uid tbs portrait from /c/s/login', () async {
+    final mock = MockClient((request) async {
+      expect(request.url.path, '/c/s/login');
+      expect(request.body, contains('bdusstoken=BDUSS_TEST'));
+      return _json(<String, dynamic>{'user': <String, dynamic>{'id': '777', 'name': '七七', 'portrait': 'p777'}, 'anti': <String, dynamic>{'tbs': 'tbxyz'}});
+    });
+    final client = _client(mock);
+    addTearDown(client.close);
+    final info = await TiebaRemoteDataSource(client).fetchLoginInfo();
+    expect(info?.uid, '777');
+    expect(info?.nameShow, '七七');
+    expect(info?.tbs, 'tbxyz');
+    expect(info?.portrait, 'p777');
+  });
+
+  test('fetchLikedForums parses forum_list object shape', () async {
+    final mock = MockClient((request) async {
+      return _json(<String, dynamic>{'forum_list': <String, dynamic>{'non-gconforum': <dynamic>[<String, dynamic>{'forum_id': '999', 'forum_name': '测试吧'}], 'gconforum': <dynamic>[]}});
+    });
+    final client = _client(mock);
+    addTearDown(client.close);
+    final forums = await TiebaRemoteDataSource(client).fetchLikedForums('777');
+    expect(forums.single.name, '测试吧');
+    expect(forums.single.isFollowing, isTrue);
+  });
 }

@@ -124,9 +124,9 @@ class TiebaHttpClient {
   }
 
   /// POST 表单到 c.tieba.baidu.com，参数自动合并公共参数、鉴权参数并签名。
-  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params, {bool common = true, Map<String, String> headers = const <String, String>{}, bool signed = true}) async {
+  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params, {bool common = true, Map<String, String> headers = const <String, String>{}, bool signed = true, bool includeBduss = true}) async {
     final merged = <String, String>{if (common) ..._commonParams(), ...params};
-    if (bduss.isNotEmpty) merged['BDUSS'] = bduss;
+    if (includeBduss && bduss.isNotEmpty) merged['BDUSS'] = bduss;
     if (stoken.isNotEmpty) merged['stoken'] = stoken;
     final body = signed ? signTiebaParams(merged) : merged;
     final http.Response response;

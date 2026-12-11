@@ -146,6 +146,7 @@ class TiebaThread {
   int get replyCount => totalReplyCount ?? replies.length;
 
   TiebaThread copyWith({
+    String? authorId,
     int? likeCount,
     bool? liked,
     bool? favorited,
@@ -156,7 +157,7 @@ class TiebaThread {
     return TiebaThread(
       id: id,
       forumId: forumId,
-      authorId: authorId,
+      authorId: authorId ?? this.authorId,
       title: title,
       content: content,
       createdAt: createdAt,

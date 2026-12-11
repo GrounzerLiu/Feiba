@@ -15,6 +15,9 @@ typedef RemoteNotifications = ({List<NotificationItem> items, List<TiebaUser> us
 /// 服务端搜索结果。
 typedef RemoteSearch = ({List<Forum> forums, List<TiebaUser> users, List<TiebaThread> threads});
 
+/// 登录接口返回的账号要点。
+typedef RemoteLoginInfo = ({String uid, String nameShow, String tbs, String portrait});
+
 /// 贴吧 JSON 接口数据源：路径与参数对照 TiebaLite 的接口定义
 /// （OfficialTiebaApi / MiniTiebaApi / NewTiebaApi），响应做容错映射。
 /// protobuf 接口阶段一不移植：发帖/回帖在远程模式下仅本地乐观更新。
@@ -171,19 +174,81 @@ class TiebaRemoteDataSource {
     });
   }
 
-  /// 当前登录用户信息（容错解析，失败返回 null，不阻断连接）。
-  Future<TiebaUser?> fetchMyProfile() async {
+  /// 登录信息：POST /c/s/login（bdusstoken=BDUSS|null），返回 uid/tbs/昵称（容错，失败返回 null）。
+  Future<RemoteLoginInfo?> fetchLoginInfo() async {
     try {
-      final root = await client.postForm('/c/u/user/profile', const <String, String>{});
-      final userMap = _asMap(root['user']).isNotEmpty
-          ? _asMap(root['user'])
-          : (_asMap(root['profile']).isNotEmpty ? _asMap(root['profile']) : root);
-      final user = tiebaUserFromJson(userMap);
-      if (user.name.isEmpty) return null;
-      return user;
+      final root = await client.postForm('/c/s/login', <String, String>{
+        'bdusstoken': '${client.bduss}|null',
+        'channel_id': '',
+        'channel_uid': '',
+        '_client_version': '11.10.8.6',
+        'authsid': 'null',
+      }, common: false, includeBduss: false, headers: const <String, String>{'User-Agent': 'bdtb for Android 11.10.8.6', 'Cookie': 'ka=open'});
+      final user = _asMap(root['user']);
+      final anti = _asMap(root['anti']);
+      final loginUid = _str(user, const <String>['id', 'user_id', 'uid']);
+      if (loginUid.isEmpty) return null;
+      return (uid: loginUid, nameShow: _str(user, const <String>['name_show', 'name']), tbs: _str(anti, const <String>['tbs']), portrait: _str(user, const <String>['portrait']));
     } catch (_) {
       return null;
     }
+  }
+
+  /// 我的主题帖：POST /c/u/feed/userpost（MiniTiebaApi.userPost，is_thread=1）。
+  Future<RemoteSnapshot> fetchUserPosts(String uid, {int page = 1}) async {
+    final root = await client.postForm('/c/u/feed/userpost', <String, String>{
+      'uid': uid,
+      'pn': '$page',
+      'is_thread': '1',
+      'rn': '20',
+      'need_content': '1',
+    });
+    final users = <String, TiebaUser>{};
+    final forums = <String, Forum>{};
+    final threads = <TiebaThread>[];
+    for (final raw in _findList(root, const <String>['post_list', 'thread_list', 'list', 'data'])) {
+      final item = _asMap(raw);
+      if (_str(item, const <String>['is_thread']) == '0') continue;
+      final normalized = <String, dynamic>{...item};
+      normalized['tid'] ??= item['thread_id'];
+      final thread = _mapFeedThread(normalized, users, forums).copyWith(authorId: uid);
+      if (thread.id.isNotEmpty) threads.add(thread);
+    }
+    return (users: users.values.toList(), forums: forums.values.toList(), threads: threads);
+  }
+
+  /// 当前登录用户信息：优先官方 profile（带 tbs/uid），失败用网页版 profile 补昵称头像。
+  Future<TiebaUser?> fetchMyProfile({String tbs = '', String uid = ''}) async {
+    try {
+      final root = await client.postForm('/c/u/user/profile', <String, String>{
+        'tbs': tbs,
+        'uid': uid,
+        'is_from_usercenter': '1',
+        'need_post_count': '1',
+        'page': '1',
+        'pn': '1',
+        '_client_version': '11.10.8.6',
+      }, headers: const <String, String>{'User-Agent': 'bdtb for Android 11.10.8.6'});
+      final user = tiebaUserFromJson(_asMap(root['user']));
+      if (user.name.isNotEmpty) return user;
+    } catch (_) {
+      // 回退到网页版资料。
+    }
+    try {
+      final root = await client.getWebJson('/mg/o/profile', query: const <String, String>{'format': 'json', 'eqid': '', 'refer': ''});
+      final data = _asMap(root['data']);
+      final userMap = _asMap(data['user']).isNotEmpty ? _asMap(data['user']) : _asMap(root['user']);
+      final fromWeb = tiebaUserFromJson(<String, dynamic>{
+        'id': uid,
+        'name_show': _str(userMap, const <String>['name_show', 'name']),
+        'portrait': _str(userMap, const <String>['portrait']),
+        'intro': _str(userMap, const <String>['intro']),
+      });
+      if (fromWeb.name.isNotEmpty) return fromWeb;
+    } catch (_) {
+      // 两条路径都失败返回 null。
+    }
+    return null;
   }
 
   /// 通知：回复我的 / @我的 / 赞我的三个频道（NewTiebaApi 确认过路径与 pn 参数）。
@@ -384,9 +449,19 @@ class TiebaRemoteDataSource {
   Future<List<Forum>> fetchLikedForums(String uid) async {
     final root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid});
     final forums = <String, Forum>{};
-    for (final raw in _findList(root, const <String>['like_forum_list', 'forum_list', 'list', 'forums', 'data'])) {
-      final forum = tiebaForumFromJson(_asMap(raw)).copyWith(isFollowing: true);
-      if (forum.id.isNotEmpty) forums[forum.id] = forum;
+    void collect(dynamic value) {
+      if (value is List) {
+        for (final raw in value) {
+          final forum = tiebaForumFromJson(_asMap(raw)).copyWith(isFollowing: true);
+          if (forum.id.isNotEmpty) forums[forum.id] = forum;
+        }
+      } else if (value is Map) {
+        value.values.forEach(collect);
+      }
+    }
+
+    for (final key in const <String>['forum_list', 'common_forum_list', 'like_forum_list', 'list', 'forums', 'data']) {
+      collect(root[key]);
     }
     return forums.values.toList();
   }
