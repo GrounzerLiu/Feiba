@@ -202,7 +202,10 @@ class TiebaRemoteDataSource {
       'is_thread': '1',
       'rn': '20',
       'need_content': '1',
-    });
+      '_client_version': '7.2.0.0',
+      'from': '1021636m',
+      'subapp_type': 'mini',
+    }, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 7.2.0.0', 'Cookie': 'ka=open'});
     final users = <String, TiebaUser>{};
     final forums = <String, Forum>{};
     final threads = <TiebaThread>[];
@@ -310,7 +313,10 @@ class TiebaRemoteDataSource {
       'scr_dip': '2.0',
       'scr_h': '800',
       'scr_w': '400',
-    });
+      '_client_version': '7.2.0.0',
+      'from': '1021636m',
+      'subapp_type': 'mini',
+    }, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 7.2.0.0', 'Cookie': 'ka=open'});
     final users = <String, TiebaUser>{};
     final forums = <String, Forum>{};
     final threads = <TiebaThread>[];
@@ -414,7 +420,7 @@ class TiebaRemoteDataSource {
 
   /// 收藏列表：POST /c/f/post/threadstore（NewTiebaApi.threadStore，offset=页码*每页数）。
   Future<RemoteSnapshot> fetchThreadStore(String uid, {int page = 0}) async {
-    final root = await client.postForm('/c/f/post/threadstore', <String, String>{'rn': '30', 'offset': '${page * 30}', 'user_id': uid});
+    final root = await client.postForm('/c/f/post/threadstore', <String, String>{'rn': '30', 'offset': '${page * 30}', 'user_id': uid, '_client_version': '8.2.2', 'from': 'baidu_appstore'}, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 8.2.2', 'Cookie': 'ka=open'});
     final users = <String, TiebaUser>{};
     final forums = <String, Forum>{};
     final threads = <TiebaThread>[];
@@ -428,11 +434,11 @@ class TiebaRemoteDataSource {
   /// 收藏主题：POST /c/c/post/addstore，data 为 CollectDataBean(pid,tid,status,type) 的 Gson JSON 数组（对照 MixedTiebaApiImpl.addStore）。
   Future<void> addStore(String threadId, String postId, String tbs) async {
     final data = jsonEncode(<dynamic>[<String, dynamic>{'pid': threadId, 'tid': postId, 'status': '0', 'type': '0'}]);
-    await client.postForm('/c/c/post/addstore', <String, String>{'data': data, 'tbs': tbs});
+    await client.postForm('/c/c/post/addstore', <String, String>{'data': data, 'tbs': tbs, '_client_version': '8.2.2', 'from': 'baidu_appstore'}, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 8.2.2', 'Cookie': 'ka=open'});
   }
 
   Future<void> removeStore(String threadId, String tbs) async {
-    await client.postForm('/c/c/post/rmstore', <String, String>{'tid': threadId, 'tbs': tbs});
+    await client.postForm('/c/c/post/rmstore', <String, String>{'tid': threadId, 'tbs': tbs, '_client_version': '8.2.2', 'from': 'baidu_appstore'}, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 8.2.2', 'Cookie': 'ka=open'});
   }
 
   /// 关注/取消关注吧：POST /c/c/forum/like 与 unlike（MiniTiebaApi，fid/kw/tbs）。
@@ -449,9 +455,8 @@ class TiebaRemoteDataSource {
   Future<List<Forum>> fetchLikedForums(String uid) async {
     Map<String, dynamic> root;
     try {
-      root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid});
+      root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid, '_client_version': '7.2.0.0', 'from': '1021636m', 'subapp_type': 'mini'}, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 7.2.0.0', 'Cookie': 'ka=open'});
     } catch (_) {
-      // Mini 变体口径重试一次（TiebaLite 的 Call 版走 MiniTiebaApi）。
       root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid, '_client_version': '8.0.8.0'});
     }
     final forums = <String, Forum>{};

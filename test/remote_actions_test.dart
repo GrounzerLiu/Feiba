@@ -102,4 +102,18 @@ void main() {
     final forum = tiebaForumFromJson(<String, dynamic>{'id': '999', 'name': '测试吧', 'slogan': '吧 slogan'});
     expect(forum.description, '吧 slogan');
   });
+
+  test('fetchThreadStore uses New api client version and st params', () async {
+    final mock = MockClient((request) async {
+      expect(request.url.path, '/c/f/post/threadstore');
+      expect(request.body, contains('_client_version=8.2.2'));
+      expect(request.body, contains('from=baidu_appstore'));
+      expect(request.body, contains('stErrorNums='));
+      expect(request.headers['user-agent'], 'bdtb for Android 8.2.2');
+      return _json(<String, dynamic>{'thread_list': <dynamic>[]});
+    });
+    final client = _client(mock);
+    addTearDown(client.close);
+    await TiebaRemoteDataSource(client).fetchThreadStore('777');
+  });
 }

@@ -124,10 +124,11 @@ class TiebaHttpClient {
   }
 
   /// POST 表单到 c.tieba.baidu.com，参数自动合并公共参数、鉴权参数并签名。
-  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params, {bool common = true, Map<String, String> headers = const <String, String>{}, bool signed = true, bool includeBduss = true}) async {
+  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params, {bool common = true, Map<String, String> headers = const <String, String>{}, bool signed = true, bool includeBduss = true, bool stParams = false}) async {
     final merged = <String, String>{if (common) ..._commonParams(), ...params};
     if (includeBduss && bduss.isNotEmpty) merged['BDUSS'] = bduss;
     if (stoken.isNotEmpty) merged['stoken'] = stoken;
+    if (stParams) merged.addAll(_stParams());
     final body = signed ? signTiebaParams(merged) : merged;
     final http.Response response;
     try {
@@ -185,6 +186,13 @@ class TiebaHttpClient {
       throw TiebaApiException('网络请求失败：$error');
     }
     return _decode(response);
+  }
+
+  Map<String, String> _stParams() {
+    final num = 100 + Random().nextInt(750);
+    if (num <= 120) return const <String, String>{'stErrorNums': '0'};
+    final stSize = ((Random().nextDouble() * 8 + 0.4) * num).round().toString();
+    return <String, String>{'stErrorNums': '1', 'stMethod': '1', 'stMode': '1', 'stTimesNum': '1', 'stTime': '$num', 'stSize': stSize};
   }
 
   Map<String, dynamic> _decode(http.Response response) {

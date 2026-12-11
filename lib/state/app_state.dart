@@ -674,6 +674,17 @@ class FeibaState extends ChangeNotifier {
     }
   }
 
+  Future<String> credentialStoreDiagnostic() async {
+    try {
+      final file = await _credentialFile();
+      if (file == null) return '凭据文件：路径不可用';
+      final exists = await file.exists();
+      return '凭据文件：${file.path}（${exists ? '已落盘' : '尚未落盘，登录成功后会自动保存'}）';
+    } catch (error) {
+      return '凭据文件检查失败：$error';
+    }
+  }
+
   /// 启动时恢复上次保存的登录凭据（由 FeibaApp 初始化调用）。
   void restorePersistedCredentials({required String bdussInput, required String stokenInput, required String uidInput}) {
     bduss = bdussInput;

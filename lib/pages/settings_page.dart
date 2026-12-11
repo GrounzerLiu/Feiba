@@ -155,7 +155,14 @@ class SettingsPage extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Text(state.loggedIn ? '当前已接入真实接口：推荐流、主题详情与楼中楼走签名接口；发帖/回帖/收藏帖的远程写入尚未移植。BDUSS/STOKEN 保存在本机应用数据中，退出登录时清除。${state.syncMessage}' : '当前未登录：推荐流与主题详情走匿名真实接口，关注、通知与点赞等账号功能需要登录。主题、字号仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(state.loggedIn ? '当前已接入真实接口：推荐流、主题详情与楼中楼走签名接口；发帖/回帖/收藏帖的远程写入尚未移植。BDUSS/STOKEN 保存在本机应用数据中，退出登录时清除。${state.syncMessage}' : '当前未登录：推荐流与主题详情走匿名真实接口，关注、通知与点赞等账号功能需要登录。主题、字号仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  const SizedBox(height: 6),
+                  FutureBuilder<String>(future: state.credentialStoreDiagnostic(), builder: (context, snapshot) => Text(snapshot.data ?? '凭据存储检查中…', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+                ],
+              ),
           ),
         ],
       ),
