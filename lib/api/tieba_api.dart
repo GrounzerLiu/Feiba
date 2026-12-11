@@ -447,7 +447,13 @@ class TiebaRemoteDataSource {
 
   /// 我关注的吧列表：POST /c/f/forum/like（OfficialTiebaApi.userLikeForumFlow 列表接口）。
   Future<List<Forum>> fetchLikedForums(String uid) async {
-    final root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid});
+    Map<String, dynamic> root;
+    try {
+      root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid});
+    } catch (_) {
+      // Mini 变体口径重试一次（TiebaLite 的 Call 版走 MiniTiebaApi）。
+      root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid, '_client_version': '8.0.8.0'});
+    }
     final forums = <String, Forum>{};
     void collect(dynamic value) {
       if (value is List) {
@@ -532,11 +538,15 @@ TiebaUser tiebaUserFromJson(Map<String, dynamic> m) {
   final fallbackId = _str(m, const <String>['name_show', 'name', 'user_name']);
   final id = _str(m, const <String>['id', 'user_id', 'uid']);
   final resolvedId = id.isNotEmpty ? id : fallbackId;
+  var level = _intOf(m, const <String>['level', 'user_level', 'level_id']);
+  if (level == 0) {
+    level = _intOf(_asMap(m['user_growth']), const <String>['level_id', 'level']);
+  }
   return TiebaUser(
     id: resolvedId,
     name: fallbackId.isNotEmpty ? fallbackId : resolvedId,
-    level: _intOf(m, const <String>['level', 'user_level', 'level_id']),
-    signature: _str(m, const <String>['signature', 'sign', 'introduce']).trim(),
+    level: level,
+    signature: _str(m, const <String>['signature', 'sign', 'introduce', 'intro']).trim(),
     colorSeed: _seedFromString(resolvedId.isEmpty ? 'unknown' : resolvedId),
     avatarUrl: rawAvatar.startsWith('http') ? rawAvatar : tiebaPortraitUrl(portrait),
     portrait: portrait.isEmpty ? null : portrait,
@@ -550,7 +560,7 @@ Forum tiebaForumFromJson(Map<String, dynamic> m) {
   return Forum(
     id: id.isNotEmpty ? id : name,
     name: name,
-    description: _str(m, const <String>['forum_desc', 'description', 'desc', 'introduce']),
+    description: _str(m, const <String>['forum_desc', 'description', 'desc', 'introduce', 'slogan']),
     memberCount: _intOf(m, const <String>['member_num', 'member_count', 'user_num']),
     threadCount: _intOf(m, const <String>['thread_num', 'thread_count', 'post_num']),
     colorSeed: _seedFromString(name.isEmpty ? id : name),

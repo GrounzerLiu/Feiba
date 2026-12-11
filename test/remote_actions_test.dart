@@ -91,4 +91,15 @@ void main() {
     expect(forums.single.name, '测试吧');
     expect(forums.single.isFollowing, isTrue);
   });
+
+  test('user mapper reads nested growth level and intro signature', () {
+    final user = tiebaUserFromJson(<String, dynamic>{'id': '777', 'name_show': 'Groun-L', 'intro': '签名', 'user_growth': <String, dynamic>{'level_id': '9'}});
+    expect(user.level, 9);
+    expect(user.signature, '签名');
+  });
+
+  test('forum mapper reads slogan description', () {
+    final forum = tiebaForumFromJson(<String, dynamic>{'id': '999', 'name': '测试吧', 'slogan': '吧 slogan'});
+    expect(forum.description, '吧 slogan');
+  });
 }
