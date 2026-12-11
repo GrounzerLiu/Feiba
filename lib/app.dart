@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pages/explore_page.dart';
 import 'pages/home_page.dart';
@@ -22,6 +25,26 @@ class FeibaApp extends StatefulWidget {
 
 class _FeibaAppState extends State<FeibaApp> {
   late final FeibaState _state = FeibaState(widget.repository ?? const EmptyTiebaRepository());
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreCredentials());
+  }
+
+  Future<void> _restoreCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedBduss = prefs.getString('feiba_bduss') ?? '';
+      if (savedBduss.isEmpty || !mounted) return;
+      final savedStoken = prefs.getString('feiba_stoken') ?? '';
+      final savedUid = prefs.getString('feiba_uid') ?? '';
+      _state.restorePersistedCredentials(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid);
+      unawaited(_state.connectRemote(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid));
+    } catch (_) {
+      // 无持久化存储（如测试环境）时保持未登录态。
+    }
+  }
 
   @override
   void dispose() {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/tieba_api.dart';
 import '../api/tieba_http.dart';
@@ -187,7 +188,7 @@ class FeibaState extends ChangeNotifier {
   }
 
   /// 连接真实接口：拉推荐流（必需），个人资料与通知尽力而为；失败回退种子数据并记录 remoteError。
-  Future<bool> connectRemote({required String bdussInput, required String stokenInput}) async {
+  Future<bool> connectRemote({required String bdussInput, required String stokenInput, String uidInput = ''}) async {
     final bdussValue = bdussInput.trim();
     final stokenValue = stokenInput.trim();
     if (bdussValue.isEmpty) {
@@ -201,6 +202,10 @@ class FeibaState extends ChangeNotifier {
     remoteError = null;
     notifyListeners();
     final client = TiebaHttpClient(bduss: bdussValue, stoken: stokenValue);
+    if (uidInput.isNotEmpty) {
+      uid = uidInput;
+      client.uid = uidInput;
+    }
     final remote = TiebaRemoteDataSource(client);
     try {
       final snapshot = await remote.fetchPersonalized();
@@ -270,6 +275,7 @@ class FeibaState extends ChangeNotifier {
       _personalizedPage = 1;
       _threadPages.clear();
       _forumPages.clear();
+      unawaited(_persistCredentials());
       notifyListeners();
       return true;
     } catch (error) {
@@ -296,6 +302,7 @@ class FeibaState extends ChangeNotifier {
     stoken = '';
     tbs = '';
     uid = '';
+    unawaited(_clearPersistedCredentials());
     remoteMode = false;
     remoteError = null;
     currentUserId = 'u_me';
@@ -544,6 +551,37 @@ class FeibaState extends ChangeNotifier {
       remoteError = error.toString();
     }
     notifyListeners();
+  }
+
+  Future<void> _persistCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('feiba_bduss', bduss);
+      await prefs.setString('feiba_stoken', stoken);
+      await prefs.setString('feiba_uid', uid);
+      await prefs.setString('feiba_tbs', tbs);
+    } catch (_) {
+      // 无持久化存储环境（如测试）静默跳过。
+    }
+  }
+
+  Future<void> _clearPersistedCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('feiba_bduss');
+      await prefs.remove('feiba_stoken');
+      await prefs.remove('feiba_uid');
+      await prefs.remove('feiba_tbs');
+    } catch (_) {
+      // 无持久化存储环境静默跳过。
+    }
+  }
+
+  /// 启动时恢复上次保存的登录凭据（由 FeibaApp 初始化调用）。
+  void restorePersistedCredentials({required String bdussInput, required String stokenInput, required String uidInput}) {
+    bduss = bdussInput;
+    stoken = stokenInput;
+    uid = uidInput;
   }
 
   TiebaThread _preserveThreadExtras(TiebaThread incoming) {

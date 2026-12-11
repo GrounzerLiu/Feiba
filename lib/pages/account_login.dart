@@ -19,7 +19,7 @@ Future<void> editAccountManually(BuildContext context, FeibaState state) async {
           const SizedBox(height: 12),
           TextField(controller: stokenController, decoration: const InputDecoration(labelText: 'STOKEN（可选）'), maxLines: 2),
           const SizedBox(height: 8),
-          const Align(alignment: Alignment.centerLeft, child: Text('从浏览器登录贴吧后复制对应 Cookie 填入。仅保存在本次运行内存中。', style: TextStyle(fontSize: 12))),
+          const Align(alignment: Alignment.centerLeft, child: Text('从浏览器登录贴吧后复制对应 Cookie 填入。保存在本机应用数据中，退出登录时清除。', style: TextStyle(fontSize: 12))),
         ],
       ),
       actions: <Widget>[
