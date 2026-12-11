@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../state/app_state.dart';
 
 import 'webview_page.dart';
 
@@ -38,7 +41,15 @@ class AboutPage extends StatelessWidget {
                   title: const Text('源码地址'),
                   subtitle: const Text('TiebaLite', maxLines: 1, overflow: TextOverflow.ellipsis),
                   trailing: const Icon(Icons.open_in_new_outlined),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WebViewPage(initialUrl: 'https://github.com/zzc10086/TiebaLite'))),
+                  onTap: () {
+                    final state = FeibaScope.of(context);
+                    const url = 'https://github.com/zzc10086/TiebaLite';
+                    if (state.useWebview) {
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WebViewPage(initialUrl: url)));
+                    } else {
+                      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                    }
+                  },
                 ),
               ],
             ),

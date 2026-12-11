@@ -17,6 +17,17 @@ class FeibaNetworkImage extends StatefulWidget {
 
   static final Map<String, Future<Uint8List?>> _cache = <String, Future<Uint8List?>>{};
 
+  static Future<int> cacheSizeBytes() async {
+    final results = await Future.wait(_cache.values);
+    var total = 0;
+    for (final bytes in results) {
+      total += bytes?.length ?? 0;
+    }
+    return total;
+  }
+
+  static void clearImageCache() => _cache.clear();
+
   static Future<Uint8List?> _load(String url) {
     if (_cache.length > 300) _cache.clear();
     return _cache.putIfAbsent(url, () async {

@@ -195,12 +195,30 @@ class TiebaRemoteDataSource {
     }
   }
 
+  /// 关注列表：POST /c/u/follow/followList（pn, uid）。
+  Future<({List<TiebaUser> users, int total, String tips})> fetchFollowList(String uid, int page) async {
+    final root = await client.postForm('/c/u/follow/followList', <String, String>{
+      'pn': '$page',
+      'uid': uid,
+    });
+    final users = <TiebaUser>[];
+    for (final raw in _findList(root, const <String>['user_list', 'list', 'data', 'users', 'follow_list'])) {
+      final user = tiebaUserFromJson(_asMap(raw));
+      if (user.id.isNotEmpty) users.add(user);
+    }
+    return (
+      users: users,
+      total: _intOf(root, const <String>['total', 'total_num', 'follow_num', 'count']),
+      tips: _str(root, const <String>['tips', 'tip', 'tips_text']),
+    );
+  }
+
   /// 我的主题帖：POST /c/u/feed/userpost（MiniTiebaApi.userPost，is_thread=1）。
-  Future<RemoteSnapshot> fetchUserPosts(String uid, {int page = 1}) async {
+  Future<RemoteSnapshot> fetchUserPosts(String uid, {int page = 1, bool isThread = true}) async {
     final root = await client.postForm('/c/u/feed/userpost', <String, String>{
       'uid': uid,
       'pn': '$page',
-      'is_thread': '1',
+      'is_thread': isThread ? '1' : '0',
       'rn': '20',
       'need_content': '1',
       '_client_version': '7.2.0.0',
@@ -212,7 +230,7 @@ class TiebaRemoteDataSource {
     final threads = <TiebaThread>[];
     for (final raw in _findList(root, const <String>['post_list', 'thread_list', 'list', 'data'])) {
       final item = _asMap(raw);
-      if (_str(item, const <String>['is_thread']) == '0') continue;
+      if (isThread && _str(item, const <String>['is_thread']) == '0') continue;
       final normalized = <String, dynamic>{...item};
       normalized['tid'] ??= item['thread_id'];
       final thread = _mapFeedThread(normalized, users, forums).copyWith(authorId: uid);
@@ -463,6 +481,18 @@ class TiebaRemoteDataSource {
   }
 
   /// 吧签到：POST /c/c/forum/sign（MiniTiebaApi.signAsync，kw/tbs）。
+  /// 官方一键签到：POST /c/c/forum/msign（forum_ids 逗号分隔，一次签全部关注吧）。
+  Future<void> signForumsOfficial(List<String> forumIds, String tbs) async {
+    await client.postForm('/c/c/forum/msign', <String, String>{
+      'forum_ids': forumIds.join(','),
+      'tbs': tbs,
+      'stoken': client.stoken,
+      'user_id': client.uid,
+      '_client_version': '11.10.8.6',
+      'authsid': 'null',
+    });
+  }
+
   Future<void> signForum({required String forumName, required String tbs}) async {
     await client.postForm('/c/c/forum/sign', <String, String>{'kw': forumName, 'tbs': tbs});
   }
@@ -598,6 +628,7 @@ TiebaUser tiebaUserFromJson(Map<String, dynamic> m) {
     followingCount: _intOf(m, const <String>['concern_num', 'follow_num', 'following_num']),
     fansCount: _intOf(m, const <String>['fans_num', 'follower_num', 'followers_num']),
     postCount: _intOf(m, const <String>['post_num', 'reply_num']),
+    hasConcerned: _intOf(m, const <String>['has_concerned', 'concerned']),
     colorSeed: _seedFromString(resolvedId.isEmpty ? 'unknown' : resolvedId),
     avatarUrl: rawAvatar.startsWith('http') ? rawAvatar : tiebaPortraitUrl(portrait),
     portrait: portrait.isEmpty ? null : portrait,

@@ -65,7 +65,7 @@ class _FeibaAppState extends State<FeibaApp> {
           title: 'Feiba',
           debugShowCheckedModeBanner: false,
           theme: buildFeibaTheme(brightness: Brightness.light, seedColor: _state.seedColor),
-          darkTheme: buildFeibaTheme(brightness: Brightness.dark, seedColor: _state.seedColor),
+          darkTheme: buildFeibaTheme(brightness: Brightness.dark, seedColor: _state.seedColor).copyWith(scaffoldBackgroundColor: _state.amoledDark ? Colors.black : null, canvasColor: _state.amoledDark ? Colors.black : null),
           themeMode: _state.themeMode,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_state.textScale)),
@@ -88,12 +88,17 @@ class FeibaShell extends StatefulWidget {
 
 class _FeibaShellState extends State<FeibaShell> {
   int _index = 0;
+  bool _shellInitialized = false;
 
   static const List<Widget> _pages = <Widget>[HomePage(), ExplorePage(), NotificationsPage(), ProfilePage()];
 
   @override
   Widget build(BuildContext context) {
     final state = FeibaScope.of(context);
+    if (!_shellInitialized) {
+      _shellInitialized = true;
+      _index = state.defaultStartPage.clamp(0, 3);
+    }
     final unread = state.unreadNotificationCount;
     final destinations = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '首页'),

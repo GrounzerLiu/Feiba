@@ -27,10 +27,12 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
   List<TiebaThread> _remoteThreads = <TiebaThread>[];
   bool _hasRemoteResults = false;
   bool _searchingRemote = false;
+  Timer? _debounceTimer;
 
   @override
   void dispose() {
     _controller.dispose();
+    _debounceTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -105,19 +107,39 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
     final threadResults = _hasRemoteResults ? _remoteThreads : state.searchThreads(_query);
     final userResults = _hasRemoteResults ? _remoteUsers : state.searchUsers(_query);
     final allEmpty = forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty;
+    Widget sectionHeader(String label, {required bool invert}) {
+      final theme = Theme.of(context);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: invert ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(100)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: invert ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant)),
+        ),
+      );
+    }
+
     Widget forumTab() {
       if (!hasQuery) return _historyView(context, state);
       if (_searchingRemote && allEmpty) return const Center(child: CircularProgressIndicator());
       if (forumResults.isEmpty) return const EmptyState(icon: Icons.search_off, message: '没找到相关的吧');
+      final keyword = _query.trim().toLowerCase();
+      final exactIndex = forumResults.indexWhere((forum) => forum.name.toLowerCase() == keyword);
+      final exact = exactIndex >= 0 ? forumResults[exactIndex] : null;
+      final fuzzy = exact == null ? forumResults : <Forum>[for (var i = 0; i < forumResults.length; i++) if (i != exactIndex) forumResults[i]];
+      Widget tile(Forum forum) => ForumListTile(
+        forum: forum,
+        onTap: () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
+        },
+        onFollowTap: () => state.toggleFollowForum(forum.id),
+      );
       return ListView(
         padding: const EdgeInsets.only(bottom: 24),
-        children: forumResults.map((forum) => ForumListTile(
-          forum: forum,
-          onTap: () {
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
-          },
-          onFollowTap: () => state.toggleFollowForum(forum.id),
-        )).toList(),
+        children: <Widget>[
+          if (exact != null) ...<Widget>[sectionHeader('精确匹配', invert: true), tile(exact)],
+          if (fuzzy.isNotEmpty) ...<Widget>[sectionHeader('模糊匹配', invert: false), ...fuzzy.map(tile)],
+        ],
       );
     }
 
@@ -144,22 +166,35 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
       if (!hasQuery) return _historyView(context, state);
       if (_searchingRemote && allEmpty) return const Center(child: CircularProgressIndicator());
       if (userResults.isEmpty) return const EmptyState(icon: Icons.search_off, message: '没找到相关用户');
+      final keyword = _query.trim().toLowerCase();
+      final exactIndex = userResults.indexWhere((user) => user.name.toLowerCase() == keyword);
+      final exact = exactIndex >= 0 ? userResults[exactIndex] : null;
+      final fuzzy = exact == null ? userResults : <TiebaUser>[for (var i = 0; i < userResults.length; i++) if (i != exactIndex) userResults[i]];
+      Widget tile(TiebaUser user) => ListTile(
+        leading: UserAvatar(user: user),
+        title: Text(user.name),
+        subtitle: Text(user.signature, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: LevelBadge(level: user.level),
+        onTap: () {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
+        },
+      );
       return ListView(
         padding: const EdgeInsets.only(bottom: 24),
-        children: userResults.map((user) => ListTile(
-          leading: UserAvatar(user: user),
-          title: Text(user.name),
-          subtitle: Text(user.signature, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: LevelBadge(level: user.level),
-          onTap: () {
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
-          },
-        )).toList(),
+        children: <Widget>[
+          if (exact != null) ...<Widget>[sectionHeader('精确匹配', invert: true), tile(exact)],
+          if (fuzzy.isNotEmpty) ...<Widget>[sectionHeader('模糊匹配', invert: false), ...fuzzy.map(tile)],
+        ],
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      canPop: _query.trim().isEmpty,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _applyQuery('');
+      },
+      child: Scaffold(
+        appBar: AppBar(
         title: TextField(
           controller: _controller,
           autofocus: true,
@@ -171,7 +206,8 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
           ),
           onChanged: (value) {
             setState(() => _query = value);
-            unawaited(_runRemoteSearch(value));
+            _debounceTimer?.cancel();
+            _debounceTimer = Timer(const Duration(milliseconds: 500), () => unawaited(_runRemoteSearch(value)));
           },
           onSubmitted: (value) {
             state.addSearchHistory(value);
@@ -186,6 +222,7 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
       body: TabBarView(
         controller: _tabController,
         children: <Widget>[forumTab(), threadTab(), userTab()],
+      ),
       ),
     );
   }

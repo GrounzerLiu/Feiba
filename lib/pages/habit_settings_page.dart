@@ -15,30 +15,7 @@ class HabitSettingsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
-          const SectionTitle('阅读'),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              children: <Widget>[
-                ListTile(
-                  leading: const Icon(Icons.format_size),
-                  title: const Text('正文字号'),
-                  subtitle: Text('当前 ${(state.textScale * 100).round()}%'),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                  child: Slider(
-                    value: state.textScale,
-                    min: 0.85,
-                    max: 1.3,
-                    divisions: 9,
-                    label: '${(state.textScale * 100).round()}%',
-                    onChanged: state.setTextScale,
-                  ),
-                ),
-              ],
-            ),
-          ),
+
           const SectionTitle('列表'),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -70,6 +47,50 @@ class HabitSettingsPage extends StatelessWidget {
                     ],
                     selected: <int>{state.imageLoadType},
                     onSelectionChanged: (selection) => state.setImageLoadType(selection.first),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                SwitchListTile(
+                  secondary: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('无痕模式'),
+                  subtitle: const Text('无痕模式下不记录浏览历史'),
+                  value: state.incognitoMode,
+                  onChanged: state.setIncognitoMode,
+                ),
+                const Divider(height: 1, indent: 56),
+                SwitchListTile(
+                  secondary: const Icon(Icons.hide_image_outlined),
+                  title: const Text('隐藏媒体'),
+                  value: state.hideMedia,
+                  onChanged: state.setHideMedia,
+                ),
+                const Divider(height: 1, indent: 56),
+                const ListTile(leading: Icon(Icons.launch_outlined), title: Text('默认启动页')),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: SegmentedButton<int>(
+                    segments: const <ButtonSegment<int>>[
+                      ButtonSegment<int>(value: 0, label: Text('首页')),
+                      ButtonSegment<int>(value: 1, label: Text('动态')),
+                      ButtonSegment<int>(value: 2, label: Text('消息')),
+                    ],
+                    selected: <int>{state.defaultStartPage},
+                    onSelectionChanged: (selection) => state.setDefaultStartPage(selection.first),
+                  ),
+                ),
+                const Divider(height: 1, indent: 56),
+                const ListTile(leading: Icon(Icons.smart_button_outlined), title: Text('吧内悬浮按钮功能')),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: SegmentedButton<String>(
+                    segments: const <ButtonSegment<String>>[
+                      ButtonSegment<String>(value: 'post', label: Text('发帖')),
+                      ButtonSegment<String>(value: 'refresh', label: Text('刷新')),
+                      ButtonSegment<String>(value: 'back_to_top', label: Text('回到顶部')),
+                      ButtonSegment<String>(value: 'hide', label: Text('隐藏')),
+                    ],
+                    selected: <String>{state.forumFabFunction},
+                    onSelectionChanged: (selection) => state.setForumFabFunction(selection.first),
                   ),
                 ),
               ],

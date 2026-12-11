@@ -89,10 +89,14 @@ class ForumDetailPage extends StatefulWidget {
 
 class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(length: 2, vsync: this);
+  final ScrollController _latestScroll = ScrollController();
+  final ScrollController _goodScroll = ScrollController();
 
   @override
   void dispose() {
     _tabController.dispose();
+    _latestScroll.dispose();
+    _goodScroll.dispose();
     super.dispose();
   }
   @override
@@ -108,13 +112,47 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
     });
   }
 
-  Widget _threadList(BuildContext context, FeibaState state, List<TiebaThread> threads, VoidCallback onLoadMore) {
+  Widget? _buildFab(BuildContext context, FeibaState state, String forumId) {
+    final function = state.forumFabFunction;
+    if (function == 'hide') return null;
+    if (function == 'refresh') {
+      return FloatingActionButton(
+        tooltip: '刷新',
+        onPressed: () {
+          if (_tabController.index == 1) {
+            state.refreshForumGoodThreads(forumId);
+          } else {
+            state.refreshForumThreads(forumId);
+          }
+        },
+        child: const Icon(Icons.refresh),
+      );
+    }
+    if (function == 'back_to_top') {
+      return FloatingActionButton(
+        tooltip: '回到顶部',
+        onPressed: () {
+          final controller = _tabController.index == 1 ? _goodScroll : _latestScroll;
+          controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+        },
+        child: const Icon(Icons.vertical_align_top),
+      );
+    }
+    return FloatingActionButton(
+      tooltip: '发帖',
+      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewThreadPage(forumId: forumId))),
+      child: const Icon(Icons.edit_outlined),
+    );
+  }
+
+  Widget _threadList(BuildContext context, FeibaState state, List<TiebaThread> threads, ScrollController controller, VoidCallback onLoadMore) {
     if (threads.isEmpty) {
       return const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧');
     }
     return RefreshIndicator(
       onRefresh: () async => onLoadMore(),
       child: ListView.builder(
+        controller: controller,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         itemCount: threads.length + (state.remoteMode ? 1 : 0),
@@ -172,6 +210,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
           tabs: const <Widget>[Tab(text: '最新'), Tab(text: '精华')],
         ),
       ),
+      floatingActionButton: _buildFab(context, state, forumId),
       body: Column(
         children: <Widget>[
           Card(
@@ -221,14 +260,6 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
                         icon: Icon(forum.isFollowing ? Icons.check : Icons.add),
                         label: Text(forum.isFollowing ? '已关注' : '关注'),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewThreadPage(forumId: forum.id)));
-                        },
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('发帖'),
-                      ),
                     ],
                   ),
                 ],
@@ -246,8 +277,8 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
             child: TabBarView(
               controller: _tabController,
               children: <Widget>[
-                _threadList(context, state, threads, () => state.refreshForumThreads(forumId)),
-                _threadList(context, state, state.goodThreadsOfForum(forumId), () => state.refreshForumGoodThreads(forumId, loadMore: true)),
+                _threadList(context, state, threads, _latestScroll, () => state.refreshForumThreads(forumId)),
+                _threadList(context, state, state.goodThreadsOfForum(forumId), _goodScroll, () => state.refreshForumGoodThreads(forumId, loadMore: true)),
               ],
             ),
           ),

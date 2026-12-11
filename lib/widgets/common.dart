@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../state/app_state.dart';
 
 import '../models.dart';
 import '../pages/photo_view_page.dart';
@@ -158,6 +159,7 @@ class ThreadCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final hideMedia = FeibaScope.of(context).hideMedia;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       clipBehavior: Clip.antiAlias,
@@ -186,7 +188,7 @@ class ThreadCard extends StatelessWidget {
               Text(thread.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(thread.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.45)),
-              if (thread.images.isNotEmpty) ...<Widget>[
+              if (!hideMedia && thread.images.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 92,

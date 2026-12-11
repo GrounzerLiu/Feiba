@@ -54,6 +54,10 @@ class _ExploreScaffoldState extends State<_ExploreScaffold> with SingleTickerPro
       sorted.sort((a, b) => b.likeCount.compareTo(a.likeCount));
       return sorted;
     }
+    if (state.showFollowedOnly) {
+      final followedIds = state.followedForums.map((forum) => forum.id).toList();
+      return state.threads.where((thread) => followedIds.contains(thread.forumId)).toList();
+    }
     return state.threads;
   }
 

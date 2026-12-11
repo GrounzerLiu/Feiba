@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../models.dart';
 
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -200,15 +203,86 @@ class _StatItem extends StatelessWidget {
 }
 
 /// 用户主页：资料、关注按钮与该用户发表的主题。
-class UserProfilePage extends StatelessWidget {
+class UserProfilePage extends StatefulWidget {
   const UserProfilePage({super.key, required this.userId});
 
   final String userId;
 
   @override
+  State<UserProfilePage> createState() => _UserProfilePageState();
+}
+
+class _UserProfilePageState extends State<UserProfilePage> with SingleTickerProviderStateMixin {
+  late final TabController _tabController = TabController(length: 2, vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = FeibaScope.of(context);
+      unawaited(state.loadUserThreads(widget.userId));
+      unawaited(state.loadUserPosts(widget.userId));
+      unawaited(state.refreshUserProfile(widget.userId));
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Widget _userThreadList(FeibaState state, List<TiebaThread> threads) {
+    if (threads.isEmpty) {
+      return const EmptyState(icon: Icons.article_outlined, message: '还没有发表主题帖');
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 24),
+      itemCount: threads.length,
+      itemBuilder: (context, index) {
+        final thread = threads[index];
+        return ThreadCard(
+          thread: thread,
+          forum: state.forumById(thread.forumId),
+          author: state.userById(thread.authorId),
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+          },
+          onLike: () => state.toggleLikeThread(thread.id),
+          onFavorite: () => state.toggleFavoriteThread(thread.id),
+        );
+      },
+    );
+  }
+
+  Widget _userPostList(FeibaState state, String userId) {
+    final posts = state.userPostsOf(userId);
+    if (posts.isEmpty) {
+      return const EmptyState(icon: Icons.forum_outlined, message: '还没有发表回帖');
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 24),
+      itemCount: posts.length,
+      itemBuilder: (context, index) {
+        final post = posts[index];
+        final forum = state.forumById(post.forumId);
+        return ListTile(
+          leading: const Icon(Icons.reply_outlined),
+          title: Text(post.content, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${forum.name} · ${relativeTime(post.createdAt)}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: post.id)));
+          },
+        );
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = FeibaScope.of(context);
-    final user = state.userById(userId);
+    final user = state.userById(widget.userId);
     final isMe = user.id == state.currentUserId;
     final threads = state.threadsOfUser(user.id);
     final theme = Theme.of(context);
@@ -220,19 +294,23 @@ class UserProfilePage extends StatelessWidget {
             PopupMenuButton<String>(
               tooltip: '更多',
               onSelected: (value) {
-                if (value == 'block') state.toggleBlockUser(user.id);
+                if (value == 'block') {
+                  state.toggleBlockUser(user.id);
+                } else if (value == 'white') {
+                  state.toggleWhiteUser(user.id);
+                }
               },
               itemBuilder: (context) => <PopupMenuEntry<String>>[
                 PopupMenuItem<String>(value: 'block', child: Text(state.isBlocked(user.id) ? '解除屏蔽' : '加入黑名单')),
+                PopupMenuItem<String>(value: 'white', child: Text(state.isWhite(user.id) ? '移出白名单' : '加入白名单')),
               ],
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+      body: Column(
         children: <Widget>[
           Card(
-            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 12),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -273,7 +351,7 @@ class UserProfilePage extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: InkWell(
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FollowListPage())),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FollowListPage(uid: user.id))),
                       child: Column(
                         children: <Widget>[
                           Text(user.followingCount.toString(), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
@@ -288,20 +366,22 @@ class UserProfilePage extends StatelessWidget {
               ),
             ),
           ),
-          SectionTitle(isMe ? '我的主题' : 'TA 的主题'),
-          if (threads.isEmpty)
-            const EmptyState(icon: Icons.article_outlined, message: '还没有发表主题帖')
-          else
-            ...threads.map((thread) => ThreadCard(
-              thread: thread,
-              forum: state.forumById(thread.forumId),
-              author: user,
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
-              },
-              onLike: () => state.toggleLikeThread(thread.id),
-              onFavorite: () => state.toggleFavoriteThread(thread.id),
-            )),
+          TabBar(
+            controller: _tabController,
+            tabs: <Widget>[
+              Tab(text: '主题 ${formatCount(threads.length)}'),
+              Tab(text: '回帖 ${formatCount(user.postCount)}'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: <Widget>[
+                _userThreadList(state, state.profileThreadsOf(user.id)),
+                _userPostList(state, user.id),
+              ],
+            ),
+          ),
         ],
       ),
     );

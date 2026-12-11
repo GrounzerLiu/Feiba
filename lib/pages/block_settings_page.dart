@@ -35,6 +35,13 @@ class BlockSettingsPage extends StatelessWidget {
                   value: state.hideBlockedContent,
                   onChanged: state.setHideBlockedContent,
                 ),
+                const Divider(height: 1, indent: 56),
+                SwitchListTile(
+                  secondary: const Icon(Icons.view_list_outlined),
+                  title: const Text('只显示已关注吧的主题'),
+                  value: state.showFollowedOnly,
+                  onChanged: state.setShowFollowedOnly,
+                ),
               ],
             ),
           ),

@@ -14,6 +14,7 @@ class TiebaUser {
     this.followingCount = 0,
     this.fansCount = 0,
     this.postCount = 0,
+    this.hasConcerned = 0,
   });
 
   final String id;
@@ -40,7 +41,10 @@ class TiebaUser {
   /// 回贴数（官方 profile post_num，我的页统计用）。
   final int postCount;
 
-  TiebaUser copyWith({String? name, bool? isFollowing, String? avatarUrl, String? portrait, int? followingCount, int? fansCount, int? postCount}) {
+  /// 关注关系：0 无、1 已关注、2 互相关注（关注列表互关筛选）。
+  final int hasConcerned;
+
+  TiebaUser copyWith({String? name, bool? isFollowing, String? avatarUrl, String? portrait, int? followingCount, int? fansCount, int? postCount, int? hasConcerned}) {
     return TiebaUser(
       id: id,
       name: name ?? this.name,
@@ -53,6 +57,7 @@ class TiebaUser {
       followingCount: followingCount ?? this.followingCount,
       fansCount: fansCount ?? this.fansCount,
       postCount: postCount ?? this.postCount,
+      hasConcerned: hasConcerned ?? this.hasConcerned,
     );
   }
 }

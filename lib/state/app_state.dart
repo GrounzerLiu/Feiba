@@ -70,6 +70,7 @@ class FeibaState extends ChangeNotifier {
   }
 
   void recordForumHistory(String forumId) {
+    if (incognitoMode) return;
     if (historyForumIds.contains(forumId)) historyForumIds.remove(forumId);
     historyForumIds.insert(0, forumId);
     notifyListeners();
@@ -191,8 +192,38 @@ class FeibaState extends ChangeNotifier {
     return threads.where((thread) => thread.authorId == userId).toList();
   }
 
+  bool incognitoMode = false;
+  bool hideMedia = false;
+  bool showFollowedOnly = false;
+  int defaultStartPage = 0;
+  String forumFabFunction = 'post';
+  bool amoledDark = false;
+  bool useWebview = true;
+  bool useCustomTabs = true;
+  bool checkCiUpdate = false;
+  bool oksignSlowMode = false;
+  bool oksignUseOfficial = false;
+  bool oksignFailAutoStop = false;
+  bool autoSignEnabled = false;
+  String autoSignTime = '08:00';
+
+  void setIncognitoMode(bool value) { incognitoMode = value; notifyListeners(); }
+  void setHideMedia(bool value) { hideMedia = value; notifyListeners(); }
+  void setShowFollowedOnly(bool value) { showFollowedOnly = value; notifyListeners(); }
+  void setDefaultStartPage(int value) { defaultStartPage = value; notifyListeners(); }
+  void setForumFabFunction(String value) { forumFabFunction = value; notifyListeners(); }
+  void setAmoledDark(bool value) { amoledDark = value; notifyListeners(); }
+  void setUseWebview(bool value) { useWebview = value; notifyListeners(); }
+  void setUseCustomTabs(bool value) { useCustomTabs = value; notifyListeners(); }
+  void setCheckCiUpdate(bool value) { checkCiUpdate = value; notifyListeners(); }
+  void setOksignSlowMode(bool value) { oksignSlowMode = value; notifyListeners(); }
+  void setOksignUseOfficial(bool value) { oksignUseOfficial = value; notifyListeners(); }
+  void setOksignFailAutoStop(bool value) { oksignFailAutoStop = value; notifyListeners(); }
+  void setAutoSignEnabled(bool value) { autoSignEnabled = value; notifyListeners(); }
+  void setAutoSignTime(String value) { autoSignTime = value; notifyListeners(); }
+
   void recordHistory(String threadId) {
-    if (threadId.isEmpty) return;
+    if (threadId.isEmpty || incognitoMode) return;
     historyThreadIds = <String>[threadId, ...historyThreadIds.where((id) => id != threadId)].take(30).toList();
     notifyListeners();
   }
@@ -477,6 +508,91 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
+  final Set<String> whiteUserIds = <String>{};
+
+  bool isWhite(String userId) => whiteUserIds.contains(userId);
+
+  void toggleWhiteUser(String userId) {
+    if (!whiteUserIds.remove(userId)) whiteUserIds.add(userId);
+    notifyListeners();
+  }
+
+  final Map<String, List<TiebaThread>> _userThreadsByUser = <String, List<TiebaThread>>{};
+  final Map<String, List<TiebaThread>> _userPostsByUser = <String, List<TiebaThread>>{};
+  final Set<String> _loadedUserThreadIds = <String>{};
+  final Set<String> _loadedUserPostIds = <String>{};
+
+  List<TiebaThread> userPostsOf(String userId) => _userPostsByUser[userId] ?? const <TiebaThread>[];
+
+  List<TiebaThread> profileThreadsOf(String userId) {
+    final remoteThreads = _userThreadsByUser[userId];
+    if (remoteThreads != null && remoteThreads.isNotEmpty) return remoteThreads;
+    return threadsOfUser(userId);
+  }
+
+  Future<void> loadUserThreads(String userId) async {
+    if (userId.isEmpty || _loadedUserThreadIds.contains(userId)) return;
+    _loadedUserThreadIds.add(userId);
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    try {
+      final snapshot = await remote.fetchUserPosts(userId, isThread: true);
+      _mergeUsers(snapshot.users);
+      _userThreadsByUser[userId] = snapshot.threads.map(_preserveThreadExtras).toList();
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadUserPosts(String userId) async {
+    if (userId.isEmpty || _loadedUserPostIds.contains(userId)) return;
+    _loadedUserPostIds.add(userId);
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    try {
+      final snapshot = await remote.fetchUserPosts(userId, isThread: false);
+      _mergeUsers(snapshot.users);
+      _userPostsByUser[userId] = snapshot.threads.map(_preserveThreadExtras).toList();
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshUserProfile(String userId) async {
+    final remote = _remote;
+    if (!remoteMode || remote == null || userId.isEmpty) return;
+    try {
+      final user = await remote.fetchMyProfile(tbs: tbs, uid: userId);
+      if (user == null) return;
+      final index = users.indexWhere((item) => item.id == userId);
+      if (index >= 0) {
+        users[index] = user;
+      } else {
+        users.insert(0, user);
+      }
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  Future<({List<TiebaUser> users, int total, String tips})> fetchFollowList(String uid, int page) async {
+    final remote = _remote;
+    final targetUid = uid.isEmpty ? currentUserId : uid;
+    if (!remoteMode || remote == null || targetUid.isEmpty) {
+      final local = users.where((user) => user.isFollowing).toList();
+      return (users: local, total: local.length, tips: '');
+    }
+    final result = await remote.fetchFollowList(targetUid, page);
+    _mergeUsers(result.users);
+    return result;
+  }
+
   Future<void> refreshMyProfile() async {
     final remote = _remote;
     if (!remoteMode || remote == null || !loggedIn || uid.isEmpty) return;
@@ -730,9 +846,29 @@ class FeibaState extends ChangeNotifier {
 
   /// 给全部已关注吧签到，返回成功个数。
   Future<int> signAllFollowed() async {
+    if (oksignUseOfficial) {
+      final remote = _remote;
+      if (remote == null || followedForums.isEmpty) return 0;
+      try {
+        await remote.signForumsOfficial(followedForums.map((forum) => forum.id).toList(), tbs);
+        return followedForums.length;
+      } catch (error) {
+        remoteError = error.toString();
+        notifyListeners();
+        return 0;
+      }
+    }
     var ok = 0;
     for (final forum in followedForums) {
-      if (await signOneForum(forum.id)) ok++;
+      final success = await signOneForum(forum.id);
+      if (success) {
+        ok++;
+      } else if (oksignFailAutoStop) {
+        break;
+      }
+      if (oksignSlowMode) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
     }
     return ok;
   }
