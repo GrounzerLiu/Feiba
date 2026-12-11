@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import 'account_login.dart';
 import 'forums_page.dart';
 import 'history_page.dart';
 import 'settings_page.dart';
@@ -47,9 +48,7 @@ class ProfilePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
-                      },
+                      onPressed: () => showAccountLoginOptions(context, state),
                       icon: const Icon(Icons.login),
                       label: const Text('去登录'),
                     ),

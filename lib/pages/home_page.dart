@@ -4,7 +4,7 @@ import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'forums_page.dart';
 import 'search_page.dart';
-import 'settings_page.dart';
+import 'account_login.dart';
 import 'thread_page.dart';
 
 /// 首页：关注的吧 + 推荐帖子流（下拉可刷新）。
@@ -78,9 +78,7 @@ class HomePage extends StatelessWidget {
                     Text('暂无内容，登录后将加载你的推荐流。', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                     const SizedBox(height: 12),
                     FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
-                      },
+                      onPressed: () => showAccountLoginOptions(context, state),
                       icon: const Icon(Icons.login),
                       label: const Text('去登录'),
                     ),
