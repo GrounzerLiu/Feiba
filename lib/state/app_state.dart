@@ -426,6 +426,32 @@ class FeibaState extends ChangeNotifier {
     }
   }
 
+  final Set<String> topForumIds = <String>{};
+
+  bool isTopForum(String forumId) => topForumIds.contains(forumId);
+
+  void toggleTopForum(String forumId) {
+    if (!topForumIds.remove(forumId)) topForumIds.add(forumId);
+    notifyListeners();
+  }
+
+  Future<void> refreshHomeForums() async {
+    final remote = _remote;
+    if (!remoteMode || remote == null || !loggedIn || uid.isEmpty) return;
+    try {
+      final liked = await remote.fetchForumGuide(tbs);
+      final byId = <String, Forum>{for (final forum in forums) forum.id: forum};
+      for (final forum in liked) {
+        byId[forum.id] = forum;
+      }
+      forums = byId.values.toList();
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
   Future<void> refreshThread(String threadId) async {
     final remote = _remote;
     if (!remoteMode || remote == null) return;

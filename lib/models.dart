@@ -67,6 +67,9 @@ class Forum {
     required this.colorSeed,
     this.isFollowing = false,
     this.avatarUrl,
+    this.levelId = 0,
+    this.isSigned = false,
+    this.hotNum = 0,
   });
 
   final String id;
@@ -78,7 +81,16 @@ class Forum {
   final bool isFollowing;
   final String? avatarUrl;
 
-  Forum copyWith({int? memberCount, int? threadCount, bool? isFollowing, String? avatarUrl}) {
+  /// 吧等级（liked 列表的 level_id，首页等级徽章用）。
+  final int levelId;
+
+  /// 今日是否已签到（首页等级徽章的勾）。
+  final bool isSigned;
+
+  /// 首页热度（ForumGuideBean.LikeForum.hot_num）。
+  final int hotNum;
+
+  Forum copyWith({int? memberCount, int? threadCount, bool? isFollowing, String? avatarUrl, int? levelId, bool? isSigned, int? hotNum}) {
     return Forum(
       id: id,
       name: name,
@@ -88,6 +100,9 @@ class Forum {
       colorSeed: colorSeed,
       isFollowing: isFollowing ?? this.isFollowing,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      levelId: levelId ?? this.levelId,
+      isSigned: isSigned ?? this.isSigned,
+      hotNum: hotNum ?? this.hotNum,
     );
   }
 }

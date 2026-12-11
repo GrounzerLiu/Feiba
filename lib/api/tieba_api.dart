@@ -466,6 +466,32 @@ class TiebaRemoteDataSource {
   }
 
   /// 我关注的吧列表：POST /c/f/forum/like（OfficialTiebaApi.userLikeForumFlow 列表接口）。
+  /// 首页关注吧列表：POST /c/f/forum/forumGuide（OfficialTiebaApi.forumGuideFlow，
+  /// Mixed allForumGuideFlow 分页拉满 like_forum）。
+  Future<List<Forum>> fetchForumGuide(String tbs) async {
+    final forums = <Forum>[];
+    var pageNo = 1;
+    while (pageNo <= 10) {
+      final root = await client.postForm('/c/f/forum/forumGuide', <String, String>{
+        'sort_type': '3',
+        'call_from': '4',
+        'page_no': '$pageNo',
+        'res_num': '50',
+        'top_forum_num': '0',
+        'tbs': tbs,
+        'stoken': client.stoken,
+      });
+      final items = _findList(root, const <String>['like_forum']);
+      for (final raw in items) {
+        final item = _asMap(raw);
+        forums.add(tiebaForumFromJson(item).copyWith(isFollowing: true, isSigned: _intOf(item, const <String>['is_sign']) == 1));
+      }
+      if (root['like_forum_has_more'] != true) break;
+      pageNo++;
+    }
+    return forums;
+  }
+
   Future<List<Forum>> fetchLikedForums(String uid) async {
     Map<String, dynamic> root;
     try {
@@ -588,6 +614,9 @@ Forum tiebaForumFromJson(Map<String, dynamic> m) {
     threadCount: _intOf(m, const <String>['thread_num', 'thread_count', 'post_num']),
     colorSeed: _seedFromString(name.isEmpty ? id : name),
     avatarUrl: tiebaPortraitUrl(rawAvatar),
+    levelId: _intOf(m, const <String>['level_id', 'levelId']),
+    hotNum: _intOf(m, const <String>['hot_num', 'hotNum']),
+    isSigned: _intOf(m, const <String>['is_sign', 'isSigned', 'signed']) != 0,
   );
 }
 
