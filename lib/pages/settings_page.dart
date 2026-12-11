@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'login_page.dart';
 
 /// 设置页：深浅色模式、主题种子色、字号与昵称（均为本地设置）。
 class SettingsPage extends StatelessWidget {
@@ -55,6 +56,35 @@ class SettingsPage extends StatelessWidget {
     if (result == null) return;
     final connected = await state.connectRemote(bdussInput: result.bduss, stokenInput: result.stoken);
     messenger.showSnackBar(SnackBar(content: Text(connected ? '已连接，推荐流已切换为真实数据' : '连接失败，已回退本地演示数据：${state.remoteError ?? ''}')));
+  }
+
+  Future<void> _loginWithWebView(BuildContext context, FeibaState state) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final credentials = await Navigator.of(context).push<({String bduss, String stoken})>(
+      MaterialPageRoute<({String bduss, String stoken})>(builder: (_) => const TiebaLoginPage()),
+    );
+    if (credentials == null) return;
+    final connected = await state.connectRemote(bdussInput: credentials.bduss, stokenInput: credentials.stoken);
+    messenger.showSnackBar(SnackBar(content: Text(connected ? '已登录并连接，推荐流已切换为真实数据' : '已获取登录信息但连接失败：${state.remoteError ?? ''}')));
+  }
+
+  Future<void> _showAccountOptions(BuildContext context, FeibaState state) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('连接贴吧账号'),
+        children: <Widget>[
+          SimpleDialogOption(onPressed: () => Navigator.of(context).pop('webview'), child: const Text('网页登录（自动获取 BDUSS）')),
+          SimpleDialogOption(onPressed: () => Navigator.of(context).pop('manual'), child: const Text('手动填写 BDUSS/STOKEN')),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'webview') {
+      await _loginWithWebView(context, state);
+    } else {
+      await _editAccount(context, state);
+    }
   }
 
   @override
@@ -153,9 +183,9 @@ class SettingsPage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.cloud_outlined),
                   title: const Text('账号连接'),
-                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.remoteMode ? '已连接 · 真实接口数据' : '未连接 · 点击填入 BDUSS/STOKEN'),
+                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.remoteMode ? '已连接 · 真实接口数据' : '未连接 · 点击选择登录方式'),
                   trailing: state.remoteMode ? const Icon(Icons.check_circle_outline) : const Icon(Icons.chevron_right),
-                  onTap: () => _editAccount(context, state),
+                  onTap: () => _showAccountOptions(context, state),
                 ),
                 if (state.remoteMode)
                   ListTile(
