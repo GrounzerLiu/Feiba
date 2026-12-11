@@ -30,18 +30,23 @@ class HomePage extends StatelessWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          await Future<void>.delayed(const Duration(milliseconds: 600));
-          state.reload();
+          if (state.remoteMode) {
+            await state.refreshRemoteFeed();
+          } else {
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            state.reload();
+          }
         },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: <Widget>[
+            if (state.loadingRemote) const LinearProgressIndicator(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Text('关注的吧', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             ),
             if (followed.isEmpty)
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('还没关注任何吧，去「吧」页面逛逛再关注几个'))
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('还没关注任何吧，去「探索」页面逛逛再关注几个'))
             else
               SizedBox(
                 height: 42,

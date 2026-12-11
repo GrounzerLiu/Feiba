@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/network_image.dart';
 import 'profile_page.dart';
+import 'subposts_page.dart';
 
 /// 主题页：主帖 + 楼层回复 + 底部回帖框。
 class ThreadPage extends StatefulWidget {
@@ -17,6 +21,17 @@ class ThreadPage extends StatefulWidget {
 
 class _ThreadPageState extends State<ThreadPage> {
   final TextEditingController _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = FeibaScope.of(context);
+      state.recordHistory(widget.threadId);
+      unawaited(state.refreshThread(widget.threadId));
+    });
+  }
 
   @override
   void dispose() {
@@ -89,6 +104,15 @@ class _ThreadPageState extends State<ThreadPage> {
                       Text(thread.title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
                       Text(thread.content, style: theme.textTheme.bodyLarge?.copyWith(height: 1.55)),
+                      if (thread.images.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: thread.images.map((url) => ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: url, width: 160, height: 120))).toList(),
+                          ),
+                        ),
                       const SizedBox(height: 8),
                       Row(
                         children: <Widget>[
@@ -146,6 +170,10 @@ class _ThreadPageState extends State<ThreadPage> {
     );
   }
 
+  void _openSubPosts(BuildContext context, TiebaThread thread, TiebaReply reply) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SubPostsPage(threadId: thread.id, reply: reply)));
+  }
+
   List<Widget> _replyRows(BuildContext context, FeibaState state, TiebaThread thread) {
     final theme = Theme.of(context);
     final rows = <Widget>[];
@@ -174,7 +202,28 @@ class _ThreadPageState extends State<ThreadPage> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(reply.content, style: theme.textTheme.bodyMedium?.copyWith(height: 1.45)),
+                    GestureDetector(
+                      onTap: () => _openSubPosts(context, thread, reply),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(reply.content, style: theme.textTheme.bodyMedium?.copyWith(height: 1.45)),
+                          if (reply.images.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: reply.images.map((url) => ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: url, width: 140, height: 100))).toList(),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(reply.subReplies.isNotEmpty ? '共 ${reply.subReplies.length} 条子回复，点击查看' : '点击查看子回复', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

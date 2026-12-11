@@ -1,5 +1,5 @@
 name: feiba
-description: "Feiba - a Flutter tieba client prototype for Android and Windows."
+description: "Feiba - a Flutter replica of TiebaLite 4.0 for Android and Windows."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -34,6 +34,8 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:

@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../api/tieba_api.dart';
+import '../api/tieba_http.dart';
 import '../models.dart';
 import '../repositories/tieba_repository.dart';
 import '../theme.dart';
 
-/// 应用级状态：持有数据快照、主题设置与当前用户，所有变更动作都走仓库层，
-/// 然后刷新快照并通知界面。用 ChangeNotifier 实现，不引入额外状态库依赖。
+/// 应用级状态：持有数据快照、主题设置与当前用户。
+/// 本地模式走仓库层种子数据；远程模式（填入 BDUSS 连接后）列表换成真实接口数据，
+/// 互动先本地乐观更新，再异步调用已确认参数的接口（点赞、关注用户）；失败只记录 remoteError，不回滚 UI。
+/// 发帖/回帖/收藏帖的远程写入在 TiebaLite 里走 protobuf 或未确认字段格式，阶段一仅本地更新。
 class FeibaState extends ChangeNotifier {
   FeibaState(this.repository) {
     _reload();
+    _seedNotifications();
   }
 
   final TiebaRepository repository;
@@ -22,6 +29,19 @@ class FeibaState extends ChangeNotifier {
   List<TiebaUser> users = <TiebaUser>[];
   List<Forum> forums = <Forum>[];
   List<TiebaThread> threads = <TiebaThread>[];
+  List<NotificationItem> notifications = <NotificationItem>[];
+  List<String> historyThreadIds = <String>[];
+
+  String bduss = '';
+  String stoken = '';
+  String tbs = '';
+  bool remoteMode = false;
+  bool loadingRemote = false;
+  String? remoteError;
+
+  TiebaRemoteDataSource? _remote;
+
+  int get unreadNotificationCount => notifications.where((item) => !item.read).length;
 
   void _reload() {
     users = repository.users();
@@ -29,22 +49,63 @@ class FeibaState extends ChangeNotifier {
     threads = repository.allThreads();
   }
 
+  void _seedNotifications() {
+    const kinds = <NotificationKind>[NotificationKind.reply, NotificationKind.agree, NotificationKind.at];
+    final items = <NotificationItem>[];
+    final sample = threads.take(6).toList();
+    for (var i = 0; i < sample.length; i++) {
+      final thread = sample[i];
+      final author = userById(thread.authorId);
+      final kind = kinds[i % kinds.length];
+      final title = switch (kind) {
+        NotificationKind.reply => '${author.name} 回复了你关注的主题',
+        NotificationKind.agree => '${author.name} 赞了你的回复',
+        NotificationKind.at => '${author.name} 在主题里 @了你',
+        NotificationKind.system => '系统通知',
+      };
+      items.add(NotificationItem(
+        id: 'seed-notif-$i',
+        kind: kind,
+        title: title,
+        content: thread.title,
+        createdAt: thread.createdAt,
+        fromUserId: thread.authorId,
+        threadId: thread.id,
+      ));
+    }
+    notifications = items;
+  }
+
   void reload() {
+    if (remoteMode) {
+      notifyListeners();
+      return;
+    }
     _reload();
+    _seedNotifications();
     notifyListeners();
   }
 
   TiebaUser get currentUser => userById(currentUserId);
 
   TiebaUser userById(String userId) {
+    if (users.isEmpty) {
+      return TiebaUser(id: userId, name: userId, level: 0, signature: '', colorSeed: 0xFF2F7D6B);
+    }
     return users.firstWhere((user) => user.id == userId, orElse: () => users.first);
   }
 
   Forum forumById(String forumId) {
+    if (forums.isEmpty) {
+      return Forum(id: forumId, name: forumId, description: '', memberCount: 0, threadCount: 0, colorSeed: 0xFF2F7D6B);
+    }
     return forums.firstWhere((forum) => forum.id == forumId, orElse: () => forums.first);
   }
 
   TiebaThread threadById(String threadId) {
+    if (threads.isEmpty) {
+      return TiebaThread(id: threadId, forumId: '', authorId: currentUserId, title: '', content: '', createdAt: DateTime.now(), likeCount: 0);
+    }
     return threads.firstWhere((thread) => thread.id == threadId, orElse: () => threads.first);
   }
 
@@ -52,6 +113,11 @@ class FeibaState extends ChangeNotifier {
 
   List<TiebaThread> get favoriteThreads {
     return threads.where((thread) => thread.favorited).toList();
+  }
+
+  List<TiebaThread> get historyThreads {
+    final byId = <String, TiebaThread>{for (final thread in threads) thread.id: thread};
+    return historyThreadIds.map((id) => byId[id]).whereType<TiebaThread>().toList();
   }
 
   List<TiebaThread> threadsOfForum(String forumId) {
@@ -62,6 +128,226 @@ class FeibaState extends ChangeNotifier {
     return threads.where((thread) => thread.authorId == userId).toList();
   }
 
+  void recordHistory(String threadId) {
+    if (threadId.isEmpty) return;
+    historyThreadIds = <String>[threadId, ...historyThreadIds.where((id) => id != threadId)].take(30).toList();
+    notifyListeners();
+  }
+
+  void clearHistory() {
+    historyThreadIds = <String>[];
+    notifyListeners();
+  }
+
+  void markAllNotificationsRead() {
+    if (notifications.every((item) => item.read)) return;
+    notifications = notifications.map((item) => item.copyWith(read: true)).toList();
+    notifyListeners();
+  }
+
+  /// 连接真实接口：拉推荐流（必需），个人资料与通知尽力而为；失败回退种子数据并记录 remoteError。
+  Future<bool> connectRemote({required String bdussInput, required String stokenInput}) async {
+    final bdussValue = bdussInput.trim();
+    final stokenValue = stokenInput.trim();
+    if (bdussValue.isEmpty) {
+      remoteError = 'BDUSS 不能为空';
+      notifyListeners();
+      return false;
+    }
+    bduss = bdussValue;
+    stoken = stokenValue;
+    loadingRemote = true;
+    remoteError = null;
+    notifyListeners();
+    final client = TiebaHttpClient(bduss: bdussValue, stoken: stokenValue);
+    final remote = TiebaRemoteDataSource(client);
+    try {
+      final snapshot = await remote.fetchPersonalized();
+      if (snapshot.threads.isEmpty) {
+        throw TiebaApiException('推荐流为空，可能 BDUSS 已失效或签名参数被拒绝');
+      }
+      final usersMap = <String, TiebaUser>{for (final user in snapshot.users) user.id: user};
+      final profile = await remote.fetchMyProfile();
+      if (profile != null) {
+        usersMap[profile.id] = profile;
+        currentUserId = profile.id;
+      } else {
+        usersMap.putIfAbsent('me', () => const TiebaUser(id: 'me', name: '我（已连接）', level: 0, signature: '贴吧账号已连接', colorSeed: 0xFF2F7D6B));
+        currentUserId = 'me';
+      }
+      try {
+        tbs = await client.fetchTbs();
+      } catch (_) {
+        tbs = '';
+      }
+      try {
+        final remoteNotifications = await remote.fetchNotifications();
+        for (final user in remoteNotifications.users) {
+          usersMap[user.id] = user;
+        }
+        if (remoteNotifications.items.isNotEmpty) notifications = remoteNotifications.items;
+      } catch (_) {
+        // 通知尽力而为，失败不阻断连接。
+      }
+      users = usersMap.values.toList();
+      forums = snapshot.forums.map((forum) => forum.copyWith(isFollowing: true)).toList();
+      threads = snapshot.threads.map(_preserveThreadExtras).toList();
+      _remote = remote;
+      remoteMode = true;
+      loadingRemote = false;
+      remoteError = null;
+      historyThreadIds = <String>[];
+      notifyListeners();
+      return true;
+    } catch (error) {
+      client.close();
+      _remote = null;
+      remoteMode = false;
+      loadingRemote = false;
+      remoteError = error.toString();
+      currentUserId = 'u_me';
+      _reload();
+      _seedNotifications();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void disconnectRemote() {
+    _remote?.client.close();
+    _remote = null;
+    bduss = '';
+    stoken = '';
+    tbs = '';
+    remoteMode = false;
+    remoteError = null;
+    currentUserId = 'u_me';
+    historyThreadIds = <String>[];
+    _reload();
+    _seedNotifications();
+    notifyListeners();
+  }
+
+  Future<void> refreshRemoteFeed() async {
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    loadingRemote = true;
+    notifyListeners();
+    try {
+      final snapshot = await remote.fetchPersonalized();
+      _mergeUsers(snapshot.users);
+      for (final forum in snapshot.forums) {
+        final index = forums.indexWhere((item) => item.id == forum.id);
+        final following = index >= 0 ? forums[index].isFollowing : forum.isFollowing;
+        final updated = forum.copyWith(isFollowing: following);
+        if (index >= 0) {
+          forums[index] = updated;
+        } else {
+          forums = <Forum>[...forums, updated];
+        }
+      }
+      threads = snapshot.threads.map(_preserveThreadExtras).toList();
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    } finally {
+      loadingRemote = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshThread(String threadId) async {
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    try {
+      final result = await remote.fetchThreadPage(threadId);
+      _mergeUsers(result.users);
+      final forum = result.forum;
+      if (forum != null && forum.id.isNotEmpty) {
+        final forumIndex = forums.indexWhere((item) => item.id == forum.id);
+        if (forumIndex >= 0) {
+          forums[forumIndex] = forum.copyWith(isFollowing: forums[forumIndex].isFollowing, memberCount: forum.memberCount, threadCount: forum.threadCount);
+        } else {
+          forums = <Forum>[...forums, forum];
+        }
+      }
+      final preserved = _preserveThreadExtras(result.thread);
+      final index = threads.indexWhere((thread) => thread.id == threadId);
+      if (index >= 0) {
+        threads[index] = preserved;
+      } else {
+        threads = <TiebaThread>[preserved, ...threads];
+      }
+      remoteError = null;
+      notifyListeners();
+    } catch (error) {
+      remoteError = error.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<List<TiebaReply>> fetchSubPosts(String threadId, String replyId) async {
+    final threadIndex = threads.indexWhere((thread) => thread.id == threadId);
+    TiebaReply? target;
+    if (threadIndex >= 0) {
+      for (final reply in threads[threadIndex].replies) {
+        if (reply.id == replyId) target = reply;
+      }
+    }
+    final remote = _remote;
+    if (!remoteMode || remote == null) return target?.subReplies ?? const <TiebaReply>[];
+    try {
+      final result = await remote.fetchSubPosts(threadId, replyId);
+      _mergeUsers(result.users);
+      if (threadIndex >= 0) {
+        final thread = threads[threadIndex];
+        final replies = thread.replies.map((reply) => reply.id == replyId ? reply.copyWith(subReplies: result.replies) : reply).toList();
+        threads[threadIndex] = thread.copyWith(replies: replies);
+      }
+      notifyListeners();
+      return result.replies;
+    } catch (error) {
+      remoteError = error.toString();
+      notifyListeners();
+      return target?.subReplies ?? const <TiebaReply>[];
+    }
+  }
+
+  TiebaThread _preserveThreadExtras(TiebaThread incoming) {
+    final index = threads.indexWhere((thread) => thread.id == incoming.id);
+    if (index < 0) return incoming;
+    final old = threads[index];
+    return incoming.copyWith(
+      liked: old.liked,
+      favorited: old.favorited,
+      replies: incoming.replies.isNotEmpty ? incoming.replies : old.replies,
+      images: incoming.images.isNotEmpty ? incoming.images : old.images,
+      totalReplyCount: old.totalReplyCount ?? incoming.totalReplyCount,
+    );
+  }
+
+  void _mergeUsers(Iterable<TiebaUser> incoming) {
+    for (final user in incoming) {
+      final index = users.indexWhere((item) => item.id == user.id);
+      if (index >= 0) {
+        users[index] = user;
+      } else {
+        users = <TiebaUser>[...users, user];
+      }
+    }
+  }
+
+  void _runRemote(Future<void> Function() action) {
+    unawaited(() async {
+      try {
+        await action();
+      } catch (error) {
+        remoteError = error.toString();
+        notifyListeners();
+      }
+    }());
+  }
+
   void _mutate(void Function() action) {
     action();
     _reload();
@@ -69,37 +355,144 @@ class FeibaState extends ChangeNotifier {
   }
 
   void toggleFollowForum(String forumId) {
-    _mutate(() => repository.toggleFollowForum(forumId));
+    if (!remoteMode) {
+      _mutate(() => repository.toggleFollowForum(forumId));
+      return;
+    }
+    final index = forums.indexWhere((forum) => forum.id == forumId);
+    if (index < 0) return;
+    final forum = forums[index];
+    final following = !forum.isFollowing;
+    forums[index] = forum.copyWith(isFollowing: following, memberCount: (forum.memberCount + (following ? 1 : -1)).clamp(0, 1 << 30));
+    notifyListeners();
+    // 阶段一不发远程关注吧请求：like/unlike 接口参数未在 TiebaLite 中确认到字段级。
   }
 
   void toggleFollowUser(String userId) {
-    _mutate(() => repository.toggleFollowUser(userId));
+    if (!remoteMode) {
+      _mutate(() => repository.toggleFollowUser(userId));
+      return;
+    }
+    final index = users.indexWhere((user) => user.id == userId);
+    if (index < 0) return;
+    final user = users[index];
+    final updated = user.copyWith(isFollowing: !user.isFollowing);
+    users[index] = updated;
+    notifyListeners();
+    final portrait = user.portrait;
+    final remote = _remote;
+    if (portrait != null && portrait.isNotEmpty && remote != null) {
+      _runRemote(() => remote.setUserFollow(portrait: portrait, follow: updated.isFollowing, tbs: tbs));
+    }
   }
 
   void toggleLikeThread(String threadId) {
-    _mutate(() => repository.toggleLikeThread(threadId));
+    if (!remoteMode) {
+      _mutate(() => repository.toggleLikeThread(threadId));
+      return;
+    }
+    final index = threads.indexWhere((thread) => thread.id == threadId);
+    if (index < 0) return;
+    final thread = threads[index];
+    final liked = !thread.liked;
+    final updated = thread.copyWith(liked: liked, likeCount: (thread.likeCount + (liked ? 1 : -1)).clamp(0, 1 << 30));
+    threads[index] = updated;
+    notifyListeners();
+    final remote = _remote;
+    if (remote != null) {
+      _runRemote(() => remote.agree(threadId: threadId, forumId: thread.forumId, opType: liked ? 0 : 1, tbs: tbs));
+    }
   }
 
   void toggleFavoriteThread(String threadId) {
-    _mutate(() => repository.toggleFavoriteThread(threadId));
+    if (!remoteMode) {
+      _mutate(() => repository.toggleFavoriteThread(threadId));
+      return;
+    }
+    final index = threads.indexWhere((thread) => thread.id == threadId);
+    if (index < 0) return;
+    threads[index] = threads[index].copyWith(favorited: !threads[index].favorited);
+    notifyListeners();
+    // addstore 的 data 字段格式未确认，阶段一仅本地收藏，不发远程请求。
   }
 
   void toggleLikeReply(String threadId, String replyId) {
-    _mutate(() => repository.toggleLikeReply(threadId, replyId));
+    if (!remoteMode) {
+      _mutate(() => repository.toggleLikeReply(threadId, replyId));
+      return;
+    }
+    final threadIndex = threads.indexWhere((thread) => thread.id == threadId);
+    if (threadIndex < 0) return;
+    final thread = threads[threadIndex];
+    TiebaReply? updatedReply;
+    final replies = thread.replies.map((reply) {
+      if (reply.id != replyId) return reply;
+      final liked = !reply.liked;
+      final updated = reply.copyWith(liked: liked, likeCount: (reply.likeCount + (liked ? 1 : -1)).clamp(0, 1 << 30));
+      updatedReply = updated;
+      return updated;
+    }).toList();
+    threads[threadIndex] = thread.copyWith(replies: replies);
+    notifyListeners();
+    final remote = _remote;
+    final likedNow = updatedReply?.liked ?? false;
+    if (remote != null) {
+      _runRemote(() => remote.agree(threadId: threadId, postId: replyId, forumId: thread.forumId, opType: likedNow ? 0 : 1, tbs: tbs));
+    }
   }
 
   void addReply(String threadId, String content) {
-    _mutate(() => repository.addReply(threadId, currentUserId, content));
+    if (!remoteMode) {
+      _mutate(() => repository.addReply(threadId, currentUserId, content));
+      return;
+    }
+    final index = threads.indexWhere((thread) => thread.id == threadId);
+    if (index < 0) return;
+    final thread = threads[index];
+    final reply = TiebaReply(
+      id: 'local_reply_${DateTime.now().microsecondsSinceEpoch}',
+      authorId: currentUserId,
+      content: content,
+      createdAt: DateTime.now(),
+      likeCount: 0,
+    );
+    threads[index] = thread.copyWith(
+      replies: <TiebaReply>[...thread.replies, reply],
+      totalReplyCount: thread.totalReplyCount == null ? null : thread.totalReplyCount! + 1,
+    );
+    notifyListeners();
+    // TiebaLite 回帖走 protobuf addPost，阶段一仅本地乐观展示。
   }
 
   void createThread({required String forumId, required String title, required String content}) {
-    _mutate(() => repository.createThread(forumId, currentUserId, title, content));
+    if (!remoteMode) {
+      _mutate(() => repository.createThread(forumId, currentUserId, title, content));
+      return;
+    }
+    final thread = TiebaThread(
+      id: 'local_thread_${DateTime.now().microsecondsSinceEpoch}',
+      forumId: forumId,
+      authorId: currentUserId,
+      title: title,
+      content: content,
+      createdAt: DateTime.now(),
+      likeCount: 0,
+    );
+    threads = <TiebaThread>[thread, ...threads];
+    notifyListeners();
+    // TiebaLite 发主题走 protobuf addThread，阶段一仅本地乐观展示。
   }
 
   void renameCurrentUser(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    _mutate(() => repository.renameUser(currentUserId, trimmed));
+    if (!remoteMode) {
+      _mutate(() => repository.renameUser(currentUserId, trimmed));
+      return;
+    }
+    final index = users.indexWhere((user) => user.id == currentUserId);
+    if (index >= 0) users[index] = users[index].copyWith(name: trimmed);
+    notifyListeners();
   }
 
   void setThemeMode(ThemeMode mode) {

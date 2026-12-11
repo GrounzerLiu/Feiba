@@ -26,6 +26,37 @@ class SettingsPage extends StatelessWidget {
     state.renameCurrentUser(name);
   }
 
+  Future<void> _editAccount(BuildContext context, FeibaState state) async {
+    final bdussController = TextEditingController(text: state.bduss);
+    final stokenController = TextEditingController(text: state.stoken);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showDialog<({String bduss, String stoken})>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('连接贴吧账号'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(controller: bdussController, decoration: const InputDecoration(labelText: 'BDUSS'), maxLines: 2),
+            const SizedBox(height: 12),
+            TextField(controller: stokenController, decoration: const InputDecoration(labelText: 'STOKEN（可选）'), maxLines: 2),
+            const SizedBox(height: 8),
+            const Align(alignment: Alignment.centerLeft, child: Text('从浏览器登录贴吧后复制对应 Cookie 填入。仅保存在本次运行内存中。', style: TextStyle(fontSize: 12))),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(context).pop((bduss: bdussController.text, stoken: stokenController.text)), child: const Text('保存并连接')),
+        ],
+      ),
+    );
+    bdussController.dispose();
+    stokenController.dispose();
+    if (result == null) return;
+    final connected = await state.connectRemote(bdussInput: result.bduss, stokenInput: result.stoken);
+    messenger.showSnackBar(SnackBar(content: Text(connected ? '已连接，推荐流已切换为真实数据' : '连接失败，已回退本地演示数据：${state.remoteError ?? ''}')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = FeibaScope.of(context);
@@ -109,12 +140,34 @@ class SettingsPage extends StatelessWidget {
           const SectionTitle('账号'),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: const Text('昵称'),
-              subtitle: Text(state.currentUser.name),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _editNickname(context, state),
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('昵称'),
+                  subtitle: Text(state.currentUser.name),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _editNickname(context, state),
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: const Text('账号连接'),
+                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.remoteMode ? '已连接 · 真实接口数据' : '未连接 · 点击填入 BDUSS/STOKEN'),
+                  trailing: state.remoteMode ? const Icon(Icons.check_circle_outline) : const Icon(Icons.chevron_right),
+                  onTap: () => _editAccount(context, state),
+                ),
+                if (state.remoteMode)
+                  ListTile(
+                    leading: const Icon(Icons.link_off),
+                    title: const Text('断开连接'),
+                    subtitle: const Text('回到本地演示数据'),
+                    onTap: () {
+                      state.disconnectRemote();
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已断开，回到本地演示数据')));
+                    },
+                  ),
+              ],
             ),
           ),
           const SectionTitle('关于'),
@@ -128,7 +181,7 @@ class SettingsPage extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Text('当前版本使用本地种子数据演示，未接入真实贴吧账号与服务器。主题、字号与互动状态仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Text(state.remoteMode ? '当前已接入真实接口：推荐流、主题详情与楼中楼走签名接口；发帖/回帖/收藏帖的远程写入尚未移植。BDUSS/STOKEN 仅保存在本次运行内存。' : '当前为本地种子数据演示。在「账号连接」填入 BDUSS/STOKEN 后将切换真实接口；主题、字号与互动状态仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ),
         ],
       ),

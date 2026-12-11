@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'pages/forums_page.dart';
+import 'pages/explore_page.dart';
 import 'pages/home_page.dart';
+import 'pages/notifications_page.dart';
 import 'pages/profile_page.dart';
 import 'repositories/tieba_repository.dart';
 import 'state/app_state.dart';
@@ -50,7 +51,7 @@ class _FeibaAppState extends State<FeibaApp> {
   }
 }
 
-/// 主外壳：首页 / 吧 / 我的 三个一级页面，IndexedStack 保活各页状态。
+/// 主外壳：首页 / 探索 / 通知 / 我的 四个一级页面（对照 TiebaLite 4.0 MainPage），IndexedStack 保活。宽窗口用 NavigationRail，紧凑窗口用底部 NavigationBar。
 class FeibaShell extends StatefulWidget {
   const FeibaShell({super.key});
 
@@ -61,21 +62,51 @@ class FeibaShell extends StatefulWidget {
 class _FeibaShellState extends State<FeibaShell> {
   int _index = 0;
 
-  static const List<Widget> _pages = <Widget>[HomePage(), ForumsPage(), ProfilePage()];
+  static const List<Widget> _pages = <Widget>[HomePage(), ExplorePage(), NotificationsPage(), ProfilePage()];
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '首页'),
-          NavigationDestination(icon: Icon(Icons.forum_outlined), selectedIcon: Icon(Icons.forum), label: '吧'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '我的'),
-        ],
+    final state = FeibaScope.of(context);
+    final unread = state.unreadNotificationCount;
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '首页'),
+      const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: '探索'),
+      NavigationDestination(
+        icon: Badge(isLabelVisible: unread > 0, label: Text(unread > 99 ? '99+' : '$unread'), child: const Icon(Icons.notifications_outlined)),
+        selectedIcon: Badge(isLabelVisible: unread > 0, label: Text(unread > 99 ? '99+' : '$unread'), child: const Icon(Icons.notifications)),
+        label: '通知',
       ),
+      const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '我的'),
+    ];
+    void onSelected(int index) {
+      setState(() => _index = index);
+      if (index == 2) state.markAllNotificationsRead();
+    }
+
+    final stack = IndexedStack(index: _index, children: _pages);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 840) {
+          return Scaffold(
+            body: Row(
+              children: <Widget>[
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: onSelected,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: destinations.map((destination) => NavigationRailDestination(icon: destination.icon, selectedIcon: destination.selectedIcon, label: Text(destination.label))).toList(),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: stack),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          body: stack,
+          bottomNavigationBar: NavigationBar(selectedIndex: _index, onDestinationSelected: onSelected, destinations: destinations),
+        );
+      },
     );
   }
 }

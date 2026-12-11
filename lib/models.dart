@@ -1,5 +1,5 @@
 // Feiba 的核心数据模型（不可变 + copyWith）。
-// 字段对照 TiebaLite 的业务概念：吧、主题帖、楼层回复、用户。
+// 字段对照 TiebaLite 的业务概念：吧、主题帖、楼层回复、用户；远程字段（头像、图片、总数）为可选项，种子数据不填。
 
 class TiebaUser {
   const TiebaUser({
@@ -9,6 +9,8 @@ class TiebaUser {
     required this.signature,
     required this.colorSeed,
     this.isFollowing = false,
+    this.avatarUrl,
+    this.portrait,
   });
 
   final String id;
@@ -20,7 +22,13 @@ class TiebaUser {
   final int colorSeed;
   final bool isFollowing;
 
-  TiebaUser copyWith({String? name, bool? isFollowing}) {
+  /// 远程头像 URL（本地种子数据为空）。
+  final String? avatarUrl;
+
+  /// 贴吧 portrait 哈希（远程关注用户时需要）。
+  final String? portrait;
+
+  TiebaUser copyWith({String? name, bool? isFollowing, String? avatarUrl, String? portrait}) {
     return TiebaUser(
       id: id,
       name: name ?? this.name,
@@ -28,6 +36,8 @@ class TiebaUser {
       signature: signature,
       colorSeed: colorSeed,
       isFollowing: isFollowing ?? this.isFollowing,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      portrait: portrait ?? this.portrait,
     );
   }
 }
@@ -41,6 +51,7 @@ class Forum {
     required this.threadCount,
     required this.colorSeed,
     this.isFollowing = false,
+    this.avatarUrl,
   });
 
   final String id;
@@ -50,8 +61,9 @@ class Forum {
   final int threadCount;
   final int colorSeed;
   final bool isFollowing;
+  final String? avatarUrl;
 
-  Forum copyWith({int? memberCount, int? threadCount, bool? isFollowing}) {
+  Forum copyWith({int? memberCount, int? threadCount, bool? isFollowing, String? avatarUrl}) {
     return Forum(
       id: id,
       name: name,
@@ -60,6 +72,7 @@ class Forum {
       threadCount: threadCount ?? this.threadCount,
       colorSeed: colorSeed,
       isFollowing: isFollowing ?? this.isFollowing,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
     );
   }
 }
@@ -72,6 +85,8 @@ class TiebaReply {
     required this.createdAt,
     required this.likeCount,
     this.liked = false,
+    this.images = const <String>[],
+    this.subReplies = const <TiebaReply>[],
   });
 
   final String id;
@@ -80,8 +95,10 @@ class TiebaReply {
   final DateTime createdAt;
   final int likeCount;
   final bool liked;
+  final List<String> images;
+  final List<TiebaReply> subReplies;
 
-  TiebaReply copyWith({int? likeCount, bool? liked}) {
+  TiebaReply copyWith({int? likeCount, bool? liked, List<String>? images, List<TiebaReply>? subReplies}) {
     return TiebaReply(
       id: id,
       authorId: authorId,
@@ -89,6 +106,8 @@ class TiebaReply {
       createdAt: createdAt,
       likeCount: likeCount ?? this.likeCount,
       liked: liked ?? this.liked,
+      images: images ?? this.images,
+      subReplies: subReplies ?? this.subReplies,
     );
   }
 }
@@ -105,6 +124,8 @@ class TiebaThread {
     this.liked = false,
     this.favorited = false,
     this.replies = const <TiebaReply>[],
+    this.images = const <String>[],
+    this.totalReplyCount,
   });
 
   final String id;
@@ -117,14 +138,20 @@ class TiebaThread {
   final bool liked;
   final bool favorited;
   final List<TiebaReply> replies;
+  final List<String> images;
 
-  int get replyCount => replies.length;
+  /// 远程列表只返回总数、没有楼层明细时使用；为空时用 replies.length。
+  final int? totalReplyCount;
+
+  int get replyCount => totalReplyCount ?? replies.length;
 
   TiebaThread copyWith({
     int? likeCount,
     bool? liked,
     bool? favorited,
     List<TiebaReply>? replies,
+    List<String>? images,
+    int? totalReplyCount,
   }) {
     return TiebaThread(
       id: id,
@@ -137,6 +164,45 @@ class TiebaThread {
       liked: liked ?? this.liked,
       favorited: favorited ?? this.favorited,
       replies: replies ?? this.replies,
+      images: images ?? this.images,
+      totalReplyCount: totalReplyCount ?? this.totalReplyCount,
+    );
+  }
+}
+
+enum NotificationKind { reply, at, agree, system }
+
+class NotificationItem {
+  const NotificationItem({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.content,
+    required this.createdAt,
+    this.fromUserId,
+    this.threadId,
+    this.read = false,
+  });
+
+  final String id;
+  final NotificationKind kind;
+  final String title;
+  final String content;
+  final DateTime createdAt;
+  final String? fromUserId;
+  final String? threadId;
+  final bool read;
+
+  NotificationItem copyWith({bool? read}) {
+    return NotificationItem(
+      id: id,
+      kind: kind,
+      title: title,
+      content: content,
+      createdAt: createdAt,
+      fromUserId: fromUserId,
+      threadId: threadId,
+      read: read ?? this.read,
     );
   }
 }

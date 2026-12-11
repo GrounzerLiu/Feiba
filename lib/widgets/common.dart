@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import 'network_image.dart';
 
 /// 用户头像：种子色圆底 + 昵称首字。后续接真实接口时可换成网络头像。
 class UserAvatar extends StatelessWidget {
@@ -11,11 +12,27 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final avatarUrl = user.avatarUrl;
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      final diameter = radius * 2;
+      return ClipOval(
+        child: SizedBox(
+          width: diameter,
+          height: diameter,
+          child: FeibaNetworkImage(url: avatarUrl, width: diameter, height: diameter, fallback: _fallback()),
+        ),
+      );
+    }
+    return _fallback();
+  }
+
+  Widget _fallback() {
+    final initial = user.name.isEmpty ? '?' : user.name.substring(0, 1);
     return CircleAvatar(
       radius: radius,
       backgroundColor: Color(user.colorSeed),
       child: Text(
-        user.name.substring(0, 1),
+        initial,
         style: TextStyle(color: Colors.white, fontSize: radius * 0.95, fontWeight: FontWeight.w600),
       ),
     );
@@ -168,6 +185,21 @@ class ThreadCard extends StatelessWidget {
               Text(thread.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(thread.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.45)),
+              if (thread.images.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 92,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: thread.images.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) => ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: FeibaNetworkImage(url: thread.images[index], width: 140, height: 92),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 4),
               Row(
                 children: <Widget>[

@@ -49,4 +49,25 @@ void main() {
     );
     expect(thread.copyWith(liked: true).likeCount, 3);
   });
+
+  test('remote optional fields default empty and copy through', () {
+    final user = TiebaUser(id: 'u9', name: '远程', level: 1, signature: '', colorSeed: 1, avatarUrl: 'https://e.com/a.png', portrait: 'ph');
+    expect(user.copyWith(name: '新名').avatarUrl, 'https://e.com/a.png');
+    final thread = TiebaThread(
+      id: 't9',
+      forumId: 'f9',
+      authorId: 'u9',
+      title: 't',
+      content: 'c',
+      createdAt: DateTime(2026, 12, 11),
+      likeCount: 0,
+      images: const <String>['https://e.com/1.jpg'],
+      totalReplyCount: 12,
+    );
+    expect(thread.replyCount, 12);
+    expect(thread.copyWith(liked: true).images.single, 'https://e.com/1.jpg');
+    final reply = TiebaReply(id: 'r1', authorId: 'u9', content: 'x', createdAt: DateTime(2026, 12, 11), likeCount: 0);
+    expect(reply.subReplies, isEmpty);
+    expect(reply.images, isEmpty);
+  });
 }

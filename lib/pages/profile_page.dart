@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'forums_page.dart';
+import 'history_page.dart';
 import 'settings_page.dart';
 import 'thread_page.dart';
 
@@ -97,6 +98,26 @@ class ProfilePage extends StatelessWidget {
                 ),
                 const Divider(height: 1, indent: 56),
                 ListTile(
+                  leading: const Icon(Icons.history),
+                  title: const Text('历史记录'),
+                  subtitle: Text('${state.historyThreads.length} 条浏览记录'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryPage()));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: const Text('账号连接'),
+                  subtitle: Text(state.remoteMode ? '已连接贴吧账号 · 真实接口数据' : '未连接 · 本地演示数据'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('设置'),
                   subtitle: const Text('主题、字号与昵称'),
@@ -114,7 +135,7 @@ class ProfilePage extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('关于 Feiba'),
-              subtitle: const Text('Feiba Flutter 版 · 本地演示数据'),
+              subtitle: Text(state.remoteMode ? 'Feiba Flutter 版 · 真实接口数据' : 'Feiba Flutter 版 · 本地演示数据'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _showAbout(context),
             ),
@@ -150,7 +171,7 @@ void _showAbout(BuildContext context) {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('关于 Feiba'),
-      content: const Text('Feiba 是参考 TiebaLite 产品形态的 Flutter 复刻版（Android 与 Windows 双平台）。当前版本使用本地种子数据演示完整的浏览、发帖、回帖、点赞、收藏与关注闭环，尚未接入真实贴吧账号与服务器接口。'),
+      content: const Text('Feiba 是参考 TiebaLite 产品形态的 Flutter 复刻版（Android 与 Windows 双平台）。当前已接入贴吧部分真实 JSON 接口（签名、推荐流、主题详情、楼中楼、点赞、关注用户、通知）；未填 BDUSS 时使用本地种子数据。发帖、回帖、收藏帖与 protobuf 接口尚未移植。'),
       actions: <Widget>[TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了'))],
     ),
   );
