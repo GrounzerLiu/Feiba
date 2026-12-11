@@ -49,6 +49,7 @@ class FeibaState extends ChangeNotifier {
   String? remoteError;
   String restoreMessage = '';
   String syncMessage = '';
+  String persistDetail = '';
 
   TiebaRemoteDataSource? _remote;
 
@@ -617,6 +618,7 @@ class FeibaState extends ChangeNotifier {
     if (roaming != null && roaming.isNotEmpty) {
       addFile('$roaming${Platform.pathSeparator}Feiba${Platform.pathSeparator}feiba_credentials.json');
     }
+    addFile('${Directory(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}feiba_credentials.json');
     addFile('${Directory.systemTemp.path}${Platform.pathSeparator}feiba_credentials.json');
     return files;
   }
@@ -630,8 +632,8 @@ class FeibaState extends ChangeNotifier {
       await prefs.setString('feiba_uid', uid);
       await prefs.setString('feiba_tbs', tbs);
       saved = true;
-    } catch (_) {
-      // Windows 下 shared_preferences Dart 插件可能未注册，落文件兜底。
+    } catch (error) {
+      persistDetail = 'prefs失败：$error';
     }
     if (!saved) {
       try {
@@ -640,18 +642,19 @@ class FeibaState extends ChangeNotifier {
           try {
             await file.parent.create(recursive: true);
             await file.writeAsString(payload);
+            persistDetail = '文件已保存：${file.path}';
             saved = true;
             break;
-          } catch (_) {
-            addFileNull();
+          } catch (error) {
+            persistDetail = '${file.path}：$error';
           }
         }
-      } catch (_) {
-        // 双路都失败时在设置页提示。
+      } catch (error) {
+        persistDetail = '文件保存异常：$error';
       }
     }
     if (!saved) {
-      restoreMessage = '保存登录凭据失败';
+      restoreMessage = '保存登录凭据失败：$persistDetail';
       notifyListeners();
     }
   }
@@ -724,10 +727,10 @@ class FeibaState extends ChangeNotifier {
       if (files.isEmpty) return '凭据存储：prefs ${prefsOk ? '可用' : '不可用'}，文件路径不可用';
       for (final file in files) {
         if (await file.exists()) {
-          return '凭据存储：prefs ${prefsOk ? '可用' : '不可用'}，文件已落盘 ${file.path}';
+          return '凭据存储：prefs ${prefsOk ? '可用' : '不可用'}，文件已落盘 ${file.path}${persistDetail.isEmpty ? '' : '；上次保存：$persistDetail'}';
         }
       }
-      return '凭据存储：prefs ${prefsOk ? '可用' : '不可用'}，文件尚未落盘（首选 ${files.first.path}）';
+      return '凭据存储：prefs ${prefsOk ? '可用' : '不可用'}，文件尚未落盘（首选 ${files.first.path}）${persistDetail.isEmpty ? '' : '；上次保存：$persistDetail'}';
     } catch (error) {
       return '凭据存储检查失败：$error';
     }
