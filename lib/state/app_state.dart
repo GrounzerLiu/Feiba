@@ -45,6 +45,7 @@ class FeibaState extends ChangeNotifier {
   bool loadingRemote = false;
   String? remoteError;
   String restoreMessage = '';
+  String syncMessage = '';
 
   TiebaRemoteDataSource? _remote;
 
@@ -252,19 +253,26 @@ class FeibaState extends ChangeNotifier {
         // 通知尽力而为，失败不阻断连接。
       }
       final forumMap = <String, Forum>{for (final forum in snapshot.forums) forum.id: forum};
+      var likedCount = 0;
+      var storeCount = 0;
+      var mineCount = 0;
+      final syncFailures = <String>[];
       if (uid.isNotEmpty) {
         try {
-          for (final forum in await remote.fetchLikedForums(uid)) {
+          final liked = await remote.fetchLikedForums(uid);
+          likedCount = liked.length;
+          for (final forum in liked) {
             forumMap[forum.id] = forum;
           }
-        } catch (_) {
-          // 关注列表尽力而为，失败不阻断连接。
+        } catch (error) {
+          syncFailures.add('关注列表：$error');
         }
       }
       final mergedThreads = snapshot.threads.map(_preserveThreadExtras).toList();
       if (uid.isNotEmpty) {
         try {
           final storeThreads = (await remote.fetchThreadStore(uid)).threads;
+          storeCount = storeThreads.length;
           final indexById = <String, int>{for (var i = 0; i < mergedThreads.length; i++) mergedThreads[i].id: i};
           for (final stored in storeThreads) {
             final index = indexById[stored.id];
@@ -274,19 +282,21 @@ class FeibaState extends ChangeNotifier {
               mergedThreads.add(stored);
             }
           }
-        } catch (_) {
-          // 收藏列表尽力而为，失败不阻断连接。
+        } catch (error) {
+          syncFailures.add('收藏列表：$error');
         }
       }
       if (uid.isNotEmpty) {
         try {
           final mine = (await remote.fetchUserPosts(uid)).threads;
+          mineCount = mine.length;
           final existingIds = mergedThreads.map((thread) => thread.id).toSet();
           mergedThreads.addAll(mine.where((thread) => !existingIds.contains(thread.id)));
-        } catch (_) {
-          // 我的主题尽力而为，失败不阻断连接。
+        } catch (error) {
+          syncFailures.add('我的主题：$error');
         }
       }
+      syncMessage = uid.isEmpty ? '未取得账号 uid，同步跳过' : '同步结果：关注吧 $likedCount 个，收藏 $storeCount 篇，我的主题 $mineCount 篇${syncFailures.isEmpty ? '' : '；失败：${syncFailures.join('；')}'}';
       users = usersMap.values.toList();
       forums = forumMap.values.toList();
       threads = mergedThreads;

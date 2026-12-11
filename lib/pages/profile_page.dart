@@ -95,6 +95,10 @@ class ProfilePage extends StatelessWidget {
                       _StatItem(value: state.threadsOfUser(user.id).length.toString(), label: '发表的主题'),
                     ],
                   ),
+                  if (state.syncMessage.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(state.syncMessage, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ],
                 ],
               ),
             ),
