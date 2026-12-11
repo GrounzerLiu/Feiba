@@ -175,19 +175,19 @@ class SettingsPage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.person_outline),
                   title: const Text('昵称'),
-                  subtitle: Text(state.currentUser.name),
+                  subtitle: Text(state.loggedIn ? state.currentUser.name : '未登录'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _editNickname(context, state),
+                  onTap: state.loggedIn ? () => _editNickname(context, state) : null,
                 ),
                 const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.cloud_outlined),
                   title: const Text('账号连接'),
-                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.remoteMode ? '已连接 · 真实接口数据' : '未连接 · 点击选择登录方式'),
-                  trailing: state.remoteMode ? const Icon(Icons.check_circle_outline) : const Icon(Icons.chevron_right),
+                  subtitle: Text(state.loadingRemote ? '正在连接…' : state.loggedIn ? '已连接 · 真实接口数据' : '未登录 · 点击选择登录方式'),
+                  trailing: state.loggedIn ? const Icon(Icons.check_circle_outline) : const Icon(Icons.chevron_right),
                   onTap: () => _showAccountOptions(context, state),
                 ),
-                if (state.remoteMode)
+                if (state.loggedIn)
                   ListTile(
                     leading: const Icon(Icons.link_off),
                     title: const Text('断开连接'),
@@ -211,7 +211,7 @@ class SettingsPage extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Text(state.remoteMode ? '当前已接入真实接口：推荐流、主题详情与楼中楼走签名接口；发帖/回帖/收藏帖的远程写入尚未移植。BDUSS/STOKEN 仅保存在本次运行内存。' : '当前为本地种子数据演示。在「账号连接」填入 BDUSS/STOKEN 后将切换真实接口；主题、字号与互动状态仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Text(state.loggedIn ? '当前已接入真实接口：推荐流、主题详情与楼中楼走签名接口；发帖/回帖/收藏帖的远程写入尚未移植。BDUSS/STOKEN 仅保存在本次运行内存。' : '当前未登录：推荐流与主题详情走匿名真实接口，关注、通知与点赞等账号功能需要登录。主题、字号仅保存在本次运行内。', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ),
         ],
       ),

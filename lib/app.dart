@@ -4,6 +4,7 @@ import 'pages/explore_page.dart';
 import 'pages/home_page.dart';
 import 'pages/notifications_page.dart';
 import 'pages/profile_page.dart';
+import 'repositories/empty_repository.dart';
 import 'repositories/tieba_repository.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
@@ -12,7 +13,7 @@ import 'theme.dart';
 class FeibaApp extends StatefulWidget {
   const FeibaApp({super.key, this.repository});
 
-  /// 可注入仓库（测试可传种子仓库的自定义数据）。默认使用本地种子数据实现。
+  /// 可注入仓库（测试可传种子仓库）。默认空仓库：未登录时为空状态加登录引导，不显示假数据。
   final TiebaRepository? repository;
 
   @override
@@ -20,7 +21,7 @@ class FeibaApp extends StatefulWidget {
 }
 
 class _FeibaAppState extends State<FeibaApp> {
-  late final FeibaState _state = FeibaState(widget.repository ?? SeedTiebaRepository());
+  late final FeibaState _state = FeibaState(widget.repository ?? const EmptyTiebaRepository());
 
   @override
   void dispose() {

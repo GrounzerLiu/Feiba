@@ -15,9 +15,11 @@ class ForumsPage extends StatelessWidget {
     final state = FeibaScope.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('全部的吧')),
-      body: ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: state.forums.length,
+      body: state.forums.isEmpty
+          ? const EmptyState(icon: Icons.forum_outlined, message: '暂无吧，登录后将显示你关注的吧')
+          : ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: state.forums.length,
         separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
         itemBuilder: (context, index) {
           final forum = state.forums[index];

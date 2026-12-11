@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/tieba_api.dart';
 import '../api/tieba_http.dart';
 import '../models.dart';
+import '../repositories/empty_repository.dart';
 import '../repositories/tieba_repository.dart';
 import '../theme.dart';
 
@@ -16,6 +17,9 @@ class FeibaState extends ChangeNotifier {
   FeibaState(this.repository) {
     _reload();
     _seedNotifications();
+    if (repository is EmptyTiebaRepository) {
+      unawaited(_loadAnonymousFeed());
+    }
   }
 
   final TiebaRepository repository;
@@ -25,7 +29,7 @@ class FeibaState extends ChangeNotifier {
   double textScale = 1.0;
   String currentUserId = 'u_me';
 
-  List<String> searchHistory = <String>['Flutter', '贴吧', '摄影'];
+  List<String> searchHistory = <String>[];
   List<TiebaUser> users = <TiebaUser>[];
   List<Forum> forums = <Forum>[];
   List<TiebaThread> threads = <TiebaThread>[];
@@ -40,6 +44,8 @@ class FeibaState extends ChangeNotifier {
   String? remoteError;
 
   TiebaRemoteDataSource? _remote;
+
+  bool get loggedIn => bduss.isNotEmpty;
 
   int get unreadNotificationCount => notifications.where((item) => !item.read).length;
 
@@ -145,6 +151,35 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 未登录默认行为（对照 TiebaLite）：先走匿名推荐流（personalized 不要求 BDUSS），
+  /// 失败就保持空状态，不注入种子假数据。
+  Future<void> _loadAnonymousFeed() async {
+    if (loadingRemote) return;
+    loadingRemote = true;
+    notifyListeners();
+    final client = TiebaHttpClient(bduss: '');
+    final remote = TiebaRemoteDataSource(client);
+    try {
+      final snapshot = await remote.fetchPersonalized();
+      if (snapshot.threads.isEmpty) {
+        throw TiebaApiException('匿名推荐流为空');
+      }
+      users = snapshot.users;
+      forums = snapshot.forums;
+      threads = snapshot.threads.map(_preserveThreadExtras).toList();
+      notifications = <NotificationItem>[];
+      _remote = remote;
+      remoteMode = true;
+      remoteError = null;
+    } catch (error) {
+      client.close();
+      remoteError = error.toString();
+    } finally {
+      loadingRemote = false;
+      notifyListeners();
+    }
+  }
+
   /// 连接真实接口：拉推荐流（必需），个人资料与通知尽力而为；失败回退种子数据并记录 remoteError。
   Future<bool> connectRemote({required String bdussInput, required String stokenInput}) async {
     final bdussValue = bdussInput.trim();
@@ -208,6 +243,9 @@ class FeibaState extends ChangeNotifier {
       currentUserId = 'u_me';
       _reload();
       _seedNotifications();
+      if (repository is EmptyTiebaRepository) {
+        unawaited(_loadAnonymousFeed());
+      }
       notifyListeners();
       return false;
     }
@@ -225,6 +263,9 @@ class FeibaState extends ChangeNotifier {
     historyThreadIds = <String>[];
     _reload();
     _seedNotifications();
+    if (repository is EmptyTiebaRepository) {
+      unawaited(_loadAnonymousFeed());
+    }
     notifyListeners();
   }
 
@@ -381,7 +422,7 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
     final portrait = user.portrait;
     final remote = _remote;
-    if (portrait != null && portrait.isNotEmpty && remote != null) {
+    if (portrait != null && portrait.isNotEmpty && remote != null && loggedIn) {
       _runRemote(() => remote.setUserFollow(portrait: portrait, follow: updated.isFollowing, tbs: tbs));
     }
   }
@@ -399,7 +440,7 @@ class FeibaState extends ChangeNotifier {
     threads[index] = updated;
     notifyListeners();
     final remote = _remote;
-    if (remote != null) {
+    if (remote != null && loggedIn) {
       _runRemote(() => remote.agree(threadId: threadId, forumId: thread.forumId, opType: liked ? 0 : 1, tbs: tbs));
     }
   }
@@ -436,7 +477,7 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
     final remote = _remote;
     final likedNow = updatedReply?.liked ?? false;
-    if (remote != null) {
+    if (remote != null && loggedIn) {
       _runRemote(() => remote.agree(threadId: threadId, postId: replyId, forumId: thread.forumId, opType: likedNow ? 0 : 1, tbs: tbs));
     }
   }

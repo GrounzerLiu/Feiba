@@ -21,8 +21,45 @@ class ProfilePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
-          Card(
-            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          if (!state.loggedIn)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        CircleAvatar(radius: 26, backgroundColor: theme.colorScheme.surfaceContainerHighest, child: Icon(Icons.person_outline, color: theme.colorScheme.onSurfaceVariant)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text('未登录', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 4),
+                              Text('登录后可同步你的吧、收藏与通知；未登录时可匿名浏览推荐流与主题详情。', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+                      },
+                      icon: const Icon(Icons.login),
+                      label: const Text('去登录'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -86,16 +123,18 @@ class ProfilePage extends StatelessWidget {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ForumsPage()));
                   },
                 ),
-                const Divider(height: 1, indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.person_outline),
-                  title: const Text('我的主页'),
+                if (state.loggedIn) ...<Widget>[
+                  const Divider(height: 1, indent: 56),
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: const Text('我的主页'),
                   subtitle: const Text('查看自己发表的主题'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
                   },
-                ),
+                  ),
+                ],
                 const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.history),
@@ -110,7 +149,7 @@ class ProfilePage extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.cloud_outlined),
                   title: const Text('账号连接'),
-                  subtitle: Text(state.remoteMode ? '已连接贴吧账号 · 真实接口数据' : '未连接 · 本地演示数据'),
+                  subtitle: Text(state.loggedIn ? '已连接贴吧账号 · 真实接口数据' : '未登录 · 点击去登录'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
@@ -135,7 +174,7 @@ class ProfilePage extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('关于 Feiba'),
-              subtitle: Text(state.remoteMode ? 'Feiba Flutter 版 · 真实接口数据' : 'Feiba Flutter 版 · 本地演示数据'),
+              subtitle: Text(state.loggedIn ? 'Feiba Flutter 版 · 真实接口数据' : 'Feiba Flutter 版 · 未登录'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _showAbout(context),
             ),
