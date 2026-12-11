@@ -424,8 +424,22 @@ class TiebaRemoteDataSource {
     final users = <String, TiebaUser>{};
     final forums = <String, Forum>{};
     final threads = <TiebaThread>[];
-    for (final raw in _findList(root, const <String>['thread_list', 'thread', 'list', 'data'])) {
-      final thread = _mapFeedThread(_asMap(raw), users, forums);
+    for (final raw in _findList(root, const <String>['store_thread', 'thread_list', 'thread', 'list', 'data'])) {
+      final item = _asMap(raw);
+      final normalized = <String, dynamic>{...item};
+      final authorRaw = item['author'];
+      if (authorRaw is Map) {
+        final author = _asMap(authorRaw);
+        final normalizedAuthor = <String, dynamic>{...author};
+        normalizedAuthor['id'] ??= author['lz_uid'];
+        normalizedAuthor['portrait'] ??= author['user_portrait'];
+        normalized['author'] = normalizedAuthor;
+      }
+      final media = item['media'];
+      if (media is List) {
+        normalized['images'] = media.map((entry) => _str(_asMap(entry), const <String>['big_pic'])).where((url) => url.startsWith('http')).toList();
+      }
+      final thread = _mapFeedThread(normalized, users, forums);
       if (thread.id.isNotEmpty) threads.add(thread.copyWith(favorited: true));
     }
     return (users: users.values.toList(), forums: forums.values.toList(), threads: threads);

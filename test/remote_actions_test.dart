@@ -116,4 +116,18 @@ void main() {
     addTearDown(client.close);
     await TiebaRemoteDataSource(client).fetchThreadStore('777');
   });
+
+  test('fetchThreadStore maps store_thread items with author and media', () async {
+    final mock = MockClient((request) async {
+      return _json(<String, dynamic>{'store_thread': <dynamic>[<String, dynamic>{'thread_id': '555', 'title': '收藏帖', 'forum_name': '测试吧', 'author': <String, dynamic>{'lz_uid': '42', 'name_show': '阿四', 'user_portrait': 'p42'}, 'media': <dynamic>[<String, dynamic>{'big_pic': 'https://x/y.jpg'}], 'is_deleted': '0'}]});
+    });
+    final client = _client(mock);
+    addTearDown(client.close);
+    final snapshot = await TiebaRemoteDataSource(client).fetchThreadStore('777');
+    expect(snapshot.threads.single.id, '555');
+    expect(snapshot.threads.single.title, '收藏帖');
+    expect(snapshot.threads.single.authorId, '42');
+    expect(snapshot.threads.single.images, contains('https://x/y.jpg'));
+    expect(snapshot.threads.single.favorited, isTrue);
+  });
 }
