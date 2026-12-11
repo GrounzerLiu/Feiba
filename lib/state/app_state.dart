@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/tieba_api.dart';
@@ -586,17 +589,69 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<File?> _credentialFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}${Platform.pathSeparator}feiba_credentials.json');
+    } catch (_) {
+      final base = Platform.environment['LOCALAPPDATA'] ?? Platform.environment['APPDATA'];
+      if (base != null && base.isNotEmpty) {
+        return File('$base${Platform.pathSeparator}Feiba${Platform.pathSeparator}feiba_credentials.json');
+      }
+      return null;
+    }
+  }
+
   Future<void> _persistCredentials() async {
+    var saved = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('feiba_bduss', bduss);
       await prefs.setString('feiba_stoken', stoken);
       await prefs.setString('feiba_uid', uid);
       await prefs.setString('feiba_tbs', tbs);
-    } catch (error) {
-      restoreMessage = '保存登录凭据失败：$error';
+      saved = true;
+    } catch (_) {
+      // Windows 下 shared_preferences Dart 插件可能未注册，落文件兜底。
+    }
+    try {
+      final file = await _credentialFile();
+      if (file != null) {
+        await file.parent.create(recursive: true);
+        await file.writeAsString(jsonEncode(<String, String>{'bduss': bduss, 'stoken': stoken, 'uid': uid, 'tbs': tbs}));
+        saved = true;
+      }
+    } catch (_) {
+      // 双路都失败时在设置页提示。
+    }
+    if (!saved) {
+      restoreMessage = '保存登录凭据失败';
       notifyListeners();
     }
+  }
+
+  Future<({String bduss, String stoken, String uid})> readStoredCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedBduss = prefs.getString('feiba_bduss') ?? '';
+      if (savedBduss.isNotEmpty) {
+        return (bduss: savedBduss, stoken: prefs.getString('feiba_stoken') ?? '', uid: prefs.getString('feiba_uid') ?? '');
+      }
+    } catch (_) {
+      // 回退到凭据文件。
+    }
+    try {
+      final file = await _credentialFile();
+      if (file != null && await file.exists()) {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is Map) {
+          return (bduss: decoded['bduss']?.toString() ?? '', stoken: decoded['stoken']?.toString() ?? '', uid: decoded['uid']?.toString() ?? '');
+        }
+      }
+    } catch (_) {
+      // 无可用存储时返回空凭据。
+    }
+    return (bduss: '', stoken: '', uid: '');
   }
 
   Future<void> _clearPersistedCredentials() async {
@@ -607,7 +662,15 @@ class FeibaState extends ChangeNotifier {
       await prefs.remove('feiba_uid');
       await prefs.remove('feiba_tbs');
     } catch (_) {
-      // 无持久化存储环境静默跳过。
+      // 偏好通道不可用时只清文件兜底。
+    }
+    try {
+      final file = await _credentialFile();
+      if (file != null && await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // 无文件存储时静默跳过。
     }
   }
 

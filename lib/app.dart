@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pages/explore_page.dart';
 import 'pages/home_page.dart';
@@ -34,17 +33,14 @@ class _FeibaAppState extends State<FeibaApp> {
 
   Future<void> _restoreCredentials() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedBduss = prefs.getString('feiba_bduss') ?? '';
-      if (savedBduss.isEmpty) {
+      final saved = await _state.readStoredCredentials();
+      if (saved.bduss.isEmpty) {
         if (mounted) _state.setRestoreMessage('未找到保存的登录凭据');
         return;
       }
       if (!mounted) return;
-      final savedStoken = prefs.getString('feiba_stoken') ?? '';
-      final savedUid = prefs.getString('feiba_uid') ?? '';
-      _state.restorePersistedCredentials(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid);
-      final ok = await _state.connectRemote(bdussInput: savedBduss, stokenInput: savedStoken, uidInput: savedUid);
+      _state.restorePersistedCredentials(bdussInput: saved.bduss, stokenInput: saved.stoken, uidInput: saved.uid);
+      final ok = await _state.connectRemote(bdussInput: saved.bduss, stokenInput: saved.stoken, uidInput: saved.uid);
       if (mounted) {
         _state.setRestoreMessage(ok ? '已自动恢复登录' : '保存的凭据连接失败：${_state.remoteError ?? ''}');
       }
