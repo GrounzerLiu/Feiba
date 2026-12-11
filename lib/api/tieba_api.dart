@@ -548,7 +548,8 @@ class TiebaRemoteDataSource {
 /// portrait 哈希转头像 URL（贴吧头像域名规则）。
 String? tiebaPortraitUrl(String? portrait) {
   if (portrait == null || portrait.isEmpty) return null;
-  return 'https://tb1.bdstatic.com/tb/portrait/item/$portrait';
+  if (portrait.startsWith('http://') || portrait.startsWith('https://')) return portrait;
+  return 'http://tb.himg.baidu.com/sys/portrait/item/$portrait';
 }
 
 TiebaUser tiebaUserFromJson(Map<String, dynamic> m) {
@@ -583,7 +584,7 @@ Forum tiebaForumFromJson(Map<String, dynamic> m) {
     memberCount: _intOf(m, const <String>['member_num', 'member_count', 'user_num']),
     threadCount: _intOf(m, const <String>['thread_num', 'thread_count', 'post_num']),
     colorSeed: _seedFromString(name.isEmpty ? id : name),
-    avatarUrl: rawAvatar.startsWith('http') ? rawAvatar : null,
+    avatarUrl: tiebaPortraitUrl(rawAvatar),
   );
 }
 

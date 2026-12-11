@@ -58,7 +58,7 @@ void main() {
     expect(thread.title, '测试主题');
     expect(thread.images, contains('https://example.com/a.jpg'));
     expect(thread.replyCount, 9);
-    expect(snapshot.users.single.avatarUrl, 'https://tb1.bdstatic.com/tb/portrait/item/p777');
+    expect(snapshot.users.single.avatarUrl, 'http://tb.himg.baidu.com/sys/portrait/item/p777');
     expect(snapshot.forums.single.name, '测试吧');
   });
 
