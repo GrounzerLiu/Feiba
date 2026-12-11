@@ -1,6 +1,13 @@
 // Feiba 的核心数据模型（不可变 + copyWith）。
 // 字段对照 TiebaLite 的业务概念：吧、主题帖、楼层回复、用户；远程字段（头像、图片、总数）为可选项，种子数据不填。
 
+class GoodClassify {
+  const GoodClassify({required this.id, required this.name});
+
+  final String id;
+  final String name;
+}
+
 class TiebaUser {
   const TiebaUser({
     required this.id,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../state/app_state.dart';
@@ -91,9 +92,23 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
   late final TabController _tabController = TabController(length: 2, vsync: this);
   final ScrollController _latestScroll = ScrollController();
   final ScrollController _goodScroll = ScrollController();
+  double _headerOffset = 0;
+  static const double _headerHeight = 300;
+
+  bool get _headerCollapsed => _headerOffset >= _headerHeight - 1;
+
+  void _onScroll() {
+    if (!mounted) return;
+    final controller = _tabController.index == 0 ? _latestScroll : _goodScroll;
+    final offset = controller.hasClients ? controller.position.pixels.clamp(0.0, _headerHeight) : 0.0;
+    if (offset != _headerOffset) setState(() => _headerOffset = offset.toDouble());
+  }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onScroll);
+    _latestScroll.removeListener(_onScroll);
+    _goodScroll.removeListener(_onScroll);
     _tabController.dispose();
     _latestScroll.dispose();
     _goodScroll.dispose();
@@ -108,6 +123,13 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
         scope.recordForumHistory(widget.forumId);
         scope.refreshForumThreads(widget.forumId);
         scope.refreshForumGoodThreads(widget.forumId);
+        scope.refreshGoodClassifies(widget.forumId);
+        _latestScroll.addListener(_onScroll);
+        _goodScroll.addListener(_onScroll);
+        _tabController.addListener(_onScroll);
+        _tabController.addListener(() {
+          if (mounted) setState(() {});
+        });
       }
     });
   }
@@ -145,6 +167,91 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
     );
   }
 
+  Widget _forumTabRow(FeibaState state, String forumId, int sortType) {
+    final theme = Theme.of(context);
+    final selected = _tabController.index;
+    Widget tab(int index, String label, VoidCallback onTap) {
+      final isSelected = selected == index;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: isSelected ? theme.colorScheme.primary : Colors.transparent, width: 2))),
+          child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6))),
+        ),
+      );
+    }
+
+    return Row(
+      children: <Widget>[
+        tab(0, '最新', () {
+          if (selected == 0) {
+            _showForumSortPicker(state, forumId, sortType);
+          } else {
+            _tabController.animateTo(0);
+          }
+        }),
+        tab(1, '精华', () {
+          if (selected != 1) _tabController.animateTo(1);
+        }),
+      ],
+    );
+  }
+
+  Future<void> _showForumSortPicker(FeibaState state, String forumId, int sortType) async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('排序方式'),
+        children: <Widget>[
+          for (final entry in const <({int value, String label})>[(value: 0, label: '回复时间排序'), (value: 1, label: '发表时间排序')])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(entry.value),
+              child: Row(
+                children: <Widget>[
+                  Expanded(child: Text(entry.label)),
+                  if (sortType == entry.value) const Icon(Icons.check, size: 18),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || selected == sortType || !mounted) return;
+    state.refreshForumThreads(forumId, sortType: selected);
+  }
+
+  Widget _goodClassifyRow(FeibaState state, String forumId) {
+    final theme = Theme.of(context);
+    final selectedId = state.selectedGoodClassifyOf(forumId);
+    final classifies = state.goodClassifiesOf(forumId);
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        itemCount: classifies.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final classify = classifies[index];
+          final selected = selectedId == classify.id;
+          return GestureDetector(
+            onTap: () => state.selectGoodClassify(forumId, classify.id),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(color: selected ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(100)),
+              alignment: Alignment.center,
+              child: Text(classify.name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: selected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _threadList(BuildContext context, FeibaState state, List<TiebaThread> threads, ScrollController controller, VoidCallback onLoadMore) {
     if (threads.isEmpty) {
       return const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧');
@@ -155,12 +262,22 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
         controller: controller,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
-        itemCount: threads.length + (state.remoteMode ? 1 : 0),
+        itemCount: threads.length + 1 + (state.remoteMode ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index == threads.length) {
+          if (index == 0) {
+            final forum = state.forumById(widget.forumId);
+            return ListTile(
+              leading: const Icon(Icons.gavel_outlined),
+              title: const Text('吧规'),
+              subtitle: const Text('查看本吧规则'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumRulePage(forum: forum))),
+            );
+          }
+          if (index == threads.length + 1) {
             return Center(child: TextButton(onPressed: onLoadMore, child: const Text('加载更多主题')));
           }
-          final thread = threads[index];
+          final thread = threads[index - 1];
           return ThreadCard(
             thread: thread,
             forum: state.forumById(thread.forumId),
@@ -186,7 +303,7 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(forum.name),
+        title: Text(_headerCollapsed ? (forum.name.endsWith('吧') ? forum.name : '${forum.name}吧') : ''),
         actions: <Widget>[
           IconButton(
             tooltip: '搜索本吧帖子',
@@ -195,40 +312,40 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
               Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumSearchPostPage(forumId: forumId, forumName: forum.name)));
             },
           ),
-          PopupMenuButton<int>(
-            tooltip: '排序方式',
-            icon: const Icon(Icons.sort),
-            onSelected: (value) => state.refreshForumThreads(forumId, sortType: value),
-            itemBuilder: (context) => <PopupMenuEntry<int>>[
-              PopupMenuItem<int>(value: 0, child: Row(children: <Widget>[const Text('回复时间'), if (sortType == 0) const Icon(Icons.check, size: 18)])),
-              PopupMenuItem<int>(value: 1, child: Row(children: <Widget>[const Text('发表时间'), if (sortType == 1) const Icon(Icons.check, size: 18)])),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (value) async {
+              await Clipboard.setData(ClipboardData(text: 'https://tieba.baidu.com/f?kw=${Uri.encodeComponent(forum.name)}'));
+              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('链接已复制')));
+            },
+            itemBuilder: (context) => const <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(value: 'share', child: Text('分享吧')),
             ],
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const <Widget>[Tab(text: '最新'), Tab(text: '精华')],
-        ),
       ),
       floatingActionButton: _buildFab(context, state, forumId),
       body: Column(
         children: <Widget>[
-          Card(
-            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
+          SizedBox(
+            height: (_headerHeight - _headerOffset).clamp(0.0, _headerHeight),
+            child: ClipRect(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: SingleChildScrollView(
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
                   Row(
                     children: <Widget>[
                       ClipOval(
                         child: SizedBox(
-                          width: 52,
-                          height: 52,
+                          width: 40,
+                          height: 40,
                           child: forum.avatarUrl == null || forum.avatarUrl!.isEmpty
-                              ? CircleAvatar(radius: 26, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))
-                              : FeibaNetworkImage(url: forum.avatarUrl!, width: 52, height: 52, fallback: CircleAvatar(radius: 26, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))),
+                              ? CircleAvatar(radius: 20, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))
+                              : FeibaNetworkImage(url: forum.avatarUrl!, width: 40, height: 40, fallback: CircleAvatar(radius: 20, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -236,20 +353,38 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(forum.name, style: theme.textTheme.titleLarge),
-                            Text(forum.description, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                            Text(forum.name.endsWith('吧') ? forum.name : '${forum.name}吧', style: theme.textTheme.titleLarge),
+                            const SizedBox.shrink(),
                           ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(child: Column(children: <Widget>[Text(formatCount(forum.memberCount), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 4), Text('关注人数', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant))])),
+                          const VerticalDivider(width: 1, thickness: 1),
+                          Expanded(child: Column(children: <Widget>[Text(formatCount(forum.threadCount), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 4), Text('主题数', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant))])),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(100)),
+                    child: Text('吧简介', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(forum.description, style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: 16),
                   Row(
                     children: <Widget>[
-                      Text('关注 ${formatCount(forum.memberCount)}', style: theme.textTheme.bodyMedium),
-                      const SizedBox(width: 16),
-                      Text('主题 ${formatCount(forum.threadCount)}', style: theme.textTheme.bodyMedium),
-                      const Spacer(),
                       OutlinedButton(
                         onPressed: () => state.signOneForum(forum.id),
                         child: const Text('签到'),
@@ -262,23 +397,19 @@ class _ForumDetailPageState extends State<ForumDetailPage> with SingleTickerProv
                       ),
                     ],
                   ),
-                ],
+                  ],
+                  ),
+                ),
               ),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.gavel_outlined),
-            title: const Text('吧规'),
-            subtitle: const Text('查看本吧规则'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumRulePage(forum: forum))),
-          ),
+          _forumTabRow(state, forumId, sortType),
           Expanded(
             child: TabBarView(
               controller: _tabController,
               children: <Widget>[
                 _threadList(context, state, threads, _latestScroll, () => state.refreshForumThreads(forumId)),
-                _threadList(context, state, state.goodThreadsOfForum(forumId), _goodScroll, () => state.refreshForumGoodThreads(forumId, loadMore: true)),
+                Column(children: <Widget>[if (state.goodClassifiesOf(forumId).isNotEmpty) _goodClassifyRow(state, forumId), Expanded(child: _threadList(context, state, state.goodThreadsOfForum(forumId), _goodScroll, () => state.refreshForumGoodThreads(forumId, loadMore: true)))]),
               ],
             ),
           ),

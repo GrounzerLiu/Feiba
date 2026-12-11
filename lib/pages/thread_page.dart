@@ -25,6 +25,7 @@ class ThreadPage extends StatefulWidget {
 class _ThreadPageState extends State<ThreadPage> {
   bool _seeLz = false;
   bool _immersive = false;
+  bool _desc = false;
 
   @override
   void initState() {
@@ -44,52 +45,126 @@ class _ThreadPageState extends State<ThreadPage> {
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            SwitchListTile(
-              title: const Text('只看楼主'),
-              value: _seeLz,
-              onChanged: (value) {
-                setState(() => _seeLz = value);
-                Navigator.of(context).pop();
-                unawaited(state.refreshThread(thread.id, seeLz: value));
-              },
+            Container(
+              margin: const EdgeInsets.only(top: 12, bottom: 16),
+              width: MediaQuery.sizeOf(context).width * 0.25,
+              height: 4,
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(100)),
             ),
-            SwitchListTile(
-              title: const Text('沉浸模式'),
-              value: _immersive,
-              onChanged: (value) {
-                setState(() => _immersive = value);
-                Navigator.of(context).pop();
-              },
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                childAspectRatio: 3.2,
+                children: <Widget>[
+                  _menuToggle(
+                    context,
+                    checked: _seeLz,
+                    icon: Icon(_seeLz ? Icons.face : Icons.face_retouching_off),
+                    label: '只看楼主',
+                    onTap: () {
+                      setState(() => _seeLz = !_seeLz);
+                      Navigator.of(context).pop();
+                      unawaited(state.refreshThread(thread.id, seeLz: _seeLz, desc: _desc));
+                    },
+                  ),
+                  if (state.loggedIn)
+                    _menuToggle(
+                      context,
+                      checked: thread.favorited,
+                      icon: Icon(thread.favorited ? Icons.star : Icons.star_border),
+                      label: thread.favorited ? '已收藏' : '收藏',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        state.toggleFavoriteThread(thread.id);
+                      },
+                    ),
+                  _menuToggle(
+                    context,
+                    checked: _immersive,
+                    icon: Icon(_immersive ? Icons.smartphone : Icons.smartphone_outlined),
+                    label: '沉浸模式',
+                    onTap: () {
+                      setState(() => _immersive = !_immersive);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  _menuToggle(
+                    context,
+                    checked: _desc,
+                    icon: const Icon(Icons.swap_vert),
+                    label: _desc ? '按楼层倒序' : '按楼层正序',
+                    onTap: () {
+                      setState(() => _desc = !_desc);
+                      Navigator.of(context).pop();
+                      unawaited(state.refreshThread(thread.id, seeLz: _seeLz, desc: _desc));
+                    },
+                  ),
+                  _menuToggle(
+                    context,
+                    checked: false,
+                    icon: const Icon(Icons.launch),
+                    label: '跳转到页',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _showJumpPageDialog(context, state, thread);
+                    },
+                  ),
+                  _menuToggle(
+                    context,
+                    checked: false,
+                    icon: const Icon(Icons.share_outlined),
+                    label: '分享',
+                    onTap: () async {
+                      Navigator.of(context).pop();
+                      await Clipboard.setData(ClipboardData(text: 'https://tieba.baidu.com/p/${thread.id}'));
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('链接已复制')));
+                    },
+                  ),
+                  _menuToggle(
+                    context,
+                    checked: false,
+                    icon: const Icon(Icons.link),
+                    label: '复制链接',
+                    onTap: () async {
+                      Navigator.of(context).pop();
+                      await Clipboard.setData(ClipboardData(text: 'https://tieba.baidu.com/p/${thread.id}'));
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('链接已复制')));
+                    },
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.bookmark_outline),
-              title: Text(thread.favorited ? '取消收藏' : '收藏主题'),
-              onTap: () {
-                Navigator.of(context).pop();
-                state.toggleFavoriteThread(thread.id);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.swap_horiz_outlined),
-              title: const Text('跳页'),
-              onTap: () {
-                Navigator.of(context).pop();
-                _showJumpPageDialog(context, state, thread);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('分享'),
-              onTap: () async {
-                Navigator.of(context).pop();
-                await Clipboard.setData(ClipboardData(text: 'https://tieba.baidu.com/p/${thread.id}'));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('链接已复制')));
-                }
-              },
-            ),
+            const SizedBox(height: 16),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _menuToggle(BuildContext context, {required bool checked, required Widget icon, required String label, required VoidCallback onTap}) {
+    final theme = Theme.of(context);
+    final text = label.length < 4 ? label.padRight(4) : label;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(color: checked ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              IconTheme.merge(data: IconThemeData(color: checked ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface), child: icon),
+              const SizedBox(width: 16),
+              Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: checked ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface)),
+            ],
+          ),
         ),
       ),
     );
@@ -110,7 +185,7 @@ class _ThreadPageState extends State<ThreadPage> {
     );
     controller.dispose();
     if (value == null || value < 1 || !context.mounted) return;
-    await state.jumpThreadPage(thread.id, value, seeLz: _seeLz);
+    await state.jumpThreadPage(thread.id, value, seeLz: _seeLz, desc: _desc);
   }
 
   void _showReplyMenu(BuildContext context, FeibaState state, TiebaThread thread, TiebaReply reply) {
@@ -137,7 +212,7 @@ class _ThreadPageState extends State<ThreadPage> {
               onTap: () async {
                 Navigator.of(context).pop();
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id, quoteId: reply.id)));
-                if (context.mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz));
+                if (context.mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz, desc: _desc));
               },
             ),
           ],
@@ -247,7 +322,7 @@ class _ThreadPageState extends State<ThreadPage> {
                       borderRadius: BorderRadius.circular(6),
                       onTap: () async {
                         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id)));
-                        if (mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz));
+                        if (mounted) unawaited(state.refreshThread(thread.id, seeLz: _seeLz, desc: _desc));
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

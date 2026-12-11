@@ -59,11 +59,13 @@ class TiebaRemoteDataSource {
   }
 
   /// 主题详情与楼层：POST /c/f/pb/page（OfficialTiebaApi.threadContent 确认过参数）。
-  Future<({TiebaThread thread, List<TiebaUser> users, Forum? forum})> fetchThreadPage(String threadId, {int page = 1, bool seeLz = false}) async {
+  Future<({TiebaThread thread, List<TiebaUser> users, Forum? forum})> fetchThreadPage(String threadId, {int page = 1, bool seeLz = false, bool desc = false}) async {
     final root = await client.postForm('/c/f/pb/page', <String, String>{
       'kz': threadId,
       'pn': '$page',
       'lz': seeLz ? '1' : '0',
+      if (desc) 'last': '1',
+      if (desc) 'r': '1',
       'st_type': 'tb_frslist',
       'back': '0',
       'floor_rn': '3',
@@ -319,13 +321,43 @@ class TiebaRemoteDataSource {
     return (items: items, users: users.values.toList());
   }
 
+  /// 精华分类：POST /c/f/frs/page 响应 forum.good_classify（class_id/class_name）。
+  Future<List<GoodClassify>> fetchGoodClassifies(String forumName) async {
+    final root = await client.postForm('/c/f/frs/page', <String, String>{
+      'kw': forumName,
+      'pn': '1',
+      'sort_type': '0',
+      'is_good': '1',
+      'q_type': '2',
+      'st_type': 'tb_forumlist',
+      'with_group': '0',
+      'rn': '1',
+      'scr_dip': '2.0',
+      'scr_h': '800',
+      'scr_w': '400',
+      '_client_version': '7.2.0.0',
+      'from': '1021636m',
+      'subapp_type': 'mini',
+    }, stParams: true, headers: const <String, String>{'User-Agent': 'bdtb for Android 7.2.0.0', 'Cookie': 'ka=open'});
+    final forum = _asMap(_asMap(root)['forum']);
+    final result = <GoodClassify>[];
+    for (final raw in _findList(forum, const <String>['good_classify'])) {
+      final item = _asMap(raw);
+      final id = _str(item, const <String>['class_id']);
+      final name = _str(item, const <String>['class_name']);
+      if (id.isNotEmpty && name.isNotEmpty) result.add(GoodClassify(id: id, name: name));
+    }
+    return result;
+  }
+
   /// 吧内主题列表：POST /c/f/frs/page（MiniTiebaApi.forumPage，sort_type 0=按回复时间）。
-  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1, int sortType = 0, bool isGood = false}) async {
+  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1, int sortType = 0, bool isGood = false, String goodClassifyId = ''}) async {
     final root = await client.postForm('/c/f/frs/page', <String, String>{
       'kw': forumName,
       'pn': '$page',
       'sort_type': '$sortType',
       if (isGood) 'is_good': '1',
+      if (goodClassifyId.isNotEmpty) 'cid': goodClassifyId,
       'q_type': '2',
       'st_type': 'tb_forumlist',
       'with_group': '0',
@@ -348,7 +380,7 @@ class TiebaRemoteDataSource {
   }
 
   /// 服务端搜索：网页端吧/帖/人三个接口，任一失败不影响其余。
-  Future<RemoteSearch> searchAll(String keyword) async {
+  Future<RemoteSearch> searchAll(String keyword, {int threadSort = 5}) async {
     final users = <String, TiebaUser>{};
     final forums = <String, Forum>{};
     final threads = <TiebaThread>[];
@@ -362,7 +394,7 @@ class TiebaRemoteDataSource {
       // 吧搜索失败时跳过。
     }
     try {
-      final root = await client.getWebJson('/mo/q/search/thread', query: <String, String>{'word': keyword, 'pn': '1', 'st': '0', 'tt': '0', 'ct': '2'});
+      final root = await client.getWebJson('/mo/q/search/thread', query: <String, String>{'word': keyword, 'pn': '1', 'st': '$threadSort', 'tt': '0', 'ct': '2'});
       for (final raw in _findList(root, const <String>['thread_list', 'thread', 'list', 'data'])) {
         final thread = _mapFeedThread(_asMap(raw), users, forums);
         if (thread.id.isNotEmpty) threads.add(thread);

@@ -488,11 +488,11 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> jumpThreadPage(String threadId, int page, {bool seeLz = false}) async {
+  Future<void> jumpThreadPage(String threadId, int page, {bool seeLz = false, bool desc = false}) async {
     final remote = _remote;
     if (!remoteMode || remote == null) return;
     try {
-      final result = await remote.fetchThreadPage(threadId, page: page, seeLz: seeLz);
+      final result = await remote.fetchThreadPage(threadId, page: page, seeLz: seeLz, desc: desc);
       _mergeUsers(result.users);
       _threadPages[threadId] = page;
       final index = threads.indexWhere((thread) => thread.id == threadId);
@@ -630,11 +630,11 @@ class FeibaState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshThread(String threadId, {bool seeLz = false}) async {
+  Future<void> refreshThread(String threadId, {bool seeLz = false, bool desc = false}) async {
     final remote = _remote;
     if (!remoteMode || remote == null) return;
     try {
-      final result = await remote.fetchThreadPage(threadId, seeLz: seeLz);
+      final result = await remote.fetchThreadPage(threadId, seeLz: seeLz, desc: desc);
       _mergeUsers(result.users);
       final forum = result.forum;
       if (forum != null && forum.id.isNotEmpty) {
@@ -706,7 +706,7 @@ class FeibaState extends ChangeNotifier {
     final forum = forumById(forumId);
     final page = loadMore ? (_goodForumPages[forumId] ?? 1) : 1;
     try {
-      final snapshot = await remote.fetchForumThreads(forum.name, forumId: forumId, page: page, isGood: true);
+      final snapshot = await remote.fetchForumThreads(forum.name, forumId: forumId, page: page, isGood: true, goodClassifyId: selectedGoodClassifyOf(forumId));
       _mergeUsers(snapshot.users);
       _goodForumPages[forumId] = page + 1;
       final fresh = snapshot.threads.map(_preserveThreadExtras).toList();
@@ -721,6 +721,31 @@ class FeibaState extends ChangeNotifier {
       remoteError = error.toString();
     }
     notifyListeners();
+  }
+
+  final Map<String, List<GoodClassify>> _goodClassifiesByForum = <String, List<GoodClassify>>{};
+  final Map<String, String> _selectedGoodClassifyByForum = <String, String>{};
+
+  List<GoodClassify> goodClassifiesOf(String forumId) => _goodClassifiesByForum[forumId] ?? const <GoodClassify>[];
+
+  String selectedGoodClassifyOf(String forumId) => _selectedGoodClassifyByForum[forumId] ?? '';
+
+  Future<void> refreshGoodClassifies(String forumId) async {
+    final remote = _remote;
+    if (!remoteMode || remote == null) return;
+    try {
+      _goodClassifiesByForum[forumId] = await remote.fetchGoodClassifies(forumById(forumId).name);
+      remoteError = null;
+    } catch (error) {
+      remoteError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  void selectGoodClassify(String forumId, String classifyId) {
+    _selectedGoodClassifyByForum[forumId] = classifyId;
+    notifyListeners();
+    unawaited(refreshForumGoodThreads(forumId));
   }
 
   /// 拉取/续拉单个吧的主题列表（page 计数内部维护；sortType 切换时回到第一页）。
@@ -805,13 +830,13 @@ class FeibaState extends ChangeNotifier {
   }
 
   /// 服务端搜索（结果中的用户与吧并入本地列表以便页面查找）。
-  Future<RemoteSearch> searchRemote(String keyword) async {
+  Future<RemoteSearch> searchRemote(String keyword, {int threadSort = 5}) async {
     final remote = _remote;
     if (!remoteMode || remote == null) {
       return (forums: <Forum>[], threads: <TiebaThread>[], users: <TiebaUser>[]);
     }
     try {
-      final result = await remote.searchAll(keyword);
+      final result = await remote.searchAll(keyword, threadSort: threadSort);
       _mergeUsers(result.users);
       for (final forum in result.forums) {
         final index = forums.indexWhere((item) => item.id == forum.id);

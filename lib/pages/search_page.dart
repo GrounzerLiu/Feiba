@@ -28,6 +28,7 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
   bool _hasRemoteResults = false;
   bool _searchingRemote = false;
   Timer? _debounceTimer;
+  int _threadSortType = 5;
 
   @override
   void dispose() {
@@ -44,6 +45,30 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
       _controller.selection = TextSelection.collapsed(offset: value.length);
     });
     unawaited(_runRemoteSearch(value));
+  }
+
+  Future<void> _showThreadSortPicker() async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('排序方式'),
+        children: <Widget>[
+          for (final entry in const <({int value, String label})>[(value: 5, label: '最新发表'), (value: 0, label: '最早发表'), (value: 2, label: '相关性最高')])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(entry.value),
+              child: Row(
+                children: <Widget>[
+                  Expanded(child: Text(entry.label)),
+                  if (_threadSortType == entry.value) const Icon(Icons.check, size: 18),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || selected == _threadSortType || !mounted) return;
+    setState(() => _threadSortType = selected);
+    unawaited(_runRemoteSearch(_query));
   }
 
   Future<void> _runRemoteSearch(String value) async {
@@ -63,7 +88,7 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
     final state = FeibaScope.of(context);
     if (!state.remoteMode) return;
     setState(() => _searchingRemote = true);
-    final result = await state.searchRemote(keyword);
+    final result = await state.searchRemote(keyword, threadSort: _threadSortType);
     if (!mounted) return;
     setState(() {
       _searchingRemote = false;
@@ -214,9 +239,22 @@ class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateM
             unawaited(_runRemoteSearch(value));
           },
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const <Widget>[Tab(text: '吧'), Tab(text: '主题帖'), Tab(text: '用户')],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(kToolbarHeight),
+          child: Center(
+            child: SizedBox(
+              width: 76 * 3,
+              child: TabBar(
+                controller: _tabController,
+                labelStyle: const TextStyle(fontSize: 13),
+                unselectedLabelStyle: const TextStyle(fontSize: 13),
+                onTap: (index) {
+                  if (index == 1 && _tabController.previousIndex == 1) _showThreadSortPicker();
+                },
+                tabs: const <Widget>[Tab(text: '吧'), Tab(text: '主题帖'), Tab(text: '用户')],
+              ),
+            ),
+          ),
         ),
       ),
       body: TabBarView(
