@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/network_image.dart';
 import 'profile_page.dart';
+import 'photo_view_page.dart';
 import 'subposts_page.dart';
 
 /// 主题页：主帖 + 楼层回复 + 底部回帖框。
@@ -110,7 +111,7 @@ class _ThreadPageState extends State<ThreadPage> {
                           child: Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: thread.images.map((url) => ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: url, width: 160, height: 120))).toList(),
+                            children: thread.images.asMap().entries.map((entry) => GestureDetector(onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PhotoViewPage(images: thread.images, initialIndex: entry.key))), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: entry.value, width: 160, height: 120)))).toList(),
                           ),
                         ),
                       const SizedBox(height: 8),
@@ -137,6 +138,8 @@ class _ThreadPageState extends State<ThreadPage> {
                   const EmptyState(icon: Icons.chat_bubble_outline, message: '还没有回复，来说两句吧')
                 else
                   ..._replyRows(context, state, thread),
+                if (state.remoteMode && thread.replies.isNotEmpty)
+                  Center(child: TextButton(onPressed: () => state.loadMoreReplies(thread.id), child: const Text('加载更多回复'))),
               ],
             ),
           ),
@@ -214,7 +217,7 @@ class _ThreadPageState extends State<ThreadPage> {
                               child: Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
-                                children: reply.images.map((url) => ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: url, width: 140, height: 100))).toList(),
+                                children: reply.images.asMap().entries.map((entry) => GestureDetector(onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PhotoViewPage(images: reply.images, initialIndex: entry.key))), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: FeibaNetworkImage(url: entry.value, width: 140, height: 100)))).toList(),
                               ),
                             ),
                           Padding(

@@ -95,6 +95,8 @@ class HomePage extends StatelessWidget {
               onLike: () => state.toggleLikeThread(thread.id),
               onFavorite: () => state.toggleFavoriteThread(thread.id),
             )),
+          if (state.remoteMode && state.threads.isNotEmpty)
+            Center(child: TextButton(onPressed: () => state.loadMorePersonalized(), child: const Text('加载更多推荐'))),
           ],
         ),
       ),

@@ -70,6 +70,7 @@ class TiebaHttpClient {
   TiebaHttpClient({
     required this.bduss,
     this.stoken = '',
+    this.uid = '',
     http.Client? client,
     TiebaDeviceIds? deviceIds,
   })  : _client = client ?? http.Client(),
@@ -81,6 +82,9 @@ class TiebaHttpClient {
 
   final String bduss;
   final String stoken;
+
+  /// 当前登录用户 uid（连接成功后由状态层回填，部分接口的 header/参数需要）。
+  String uid;
   final http.Client _client;
   final TiebaDeviceIds deviceIds;
 
@@ -120,20 +124,21 @@ class TiebaHttpClient {
   }
 
   /// POST 表单到 c.tieba.baidu.com，参数自动合并公共参数、鉴权参数并签名。
-  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params) async {
-    final merged = <String, String>{..._commonParams(), ...params};
+  Future<Map<String, dynamic>> postForm(String path, Map<String, String> params, {bool common = true, Map<String, String> headers = const <String, String>{}, bool signed = true}) async {
+    final merged = <String, String>{if (common) ..._commonParams(), ...params};
     if (bduss.isNotEmpty) merged['BDUSS'] = bduss;
     if (stoken.isNotEmpty) merged['stoken'] = stoken;
-    final signed = signTiebaParams(merged);
+    final body = signed ? signTiebaParams(merged) : merged;
     final http.Response response;
     try {
       response = await _client.post(
         Uri.parse('$_baseUrl$path'),
-        headers: const <String, String>{
+        headers: <String, String>{
           'User-Agent': 'bdtb for Android 12.52.1.0',
           'Content-Type': 'application/x-www-form-urlencoded',
+          ...headers,
         },
-        body: signed,
+        body: body,
       ).timeout(const Duration(seconds: 25));
     } catch (error) {
       throw TiebaApiException('网络请求失败：$error');
@@ -161,6 +166,25 @@ class TiebaHttpClient {
       return '';
     }
     return '';
+  }
+
+  /// 网页端 JSON 接口（tieba.baidu.com）：带 BDUSS Cookie，不签名（对照 WEB_TIEBA_API）。
+  Future<Map<String, dynamic>> getWebJson(String path, {Map<String, String> query = const <String, String>{}}) async {
+    final uri = Uri.parse('$_webBaseUrl$path').replace(queryParameters: query.isEmpty ? null : query);
+    final http.Response response;
+    try {
+      response = await _client.get(
+        uri,
+        headers: <String, String>{
+          'User-Agent': 'tieba/11.10.8.6',
+          'Cookie': <String>['BDUSS=$bduss', if (stoken.isNotEmpty) 'STOKEN=$stoken'].join('; '),
+          'Referer': 'https://tieba.baidu.com/',
+        },
+      ).timeout(const Duration(seconds: 25));
+    } catch (error) {
+      throw TiebaApiException('网络请求失败：$error');
+    }
+    return _decode(response);
   }
 
   Map<String, dynamic> _decode(http.Response response) {

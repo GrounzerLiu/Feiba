@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'forums_page.dart';
@@ -17,6 +20,11 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   String _query = '';
+  List<Forum> _remoteForums = <Forum>[];
+  List<TiebaUser> _remoteUsers = <TiebaUser>[];
+  List<TiebaThread> _remoteThreads = <TiebaThread>[];
+  bool _hasRemoteResults = false;
+  bool _searchingRemote = false;
 
   @override
   void dispose() {
@@ -30,15 +38,44 @@ class _SearchPageState extends State<SearchPage> {
       _controller.text = value;
       _controller.selection = TextSelection.collapsed(offset: value.length);
     });
+    unawaited(_runRemoteSearch(value));
+  }
+
+  Future<void> _runRemoteSearch(String value) async {
+    final keyword = value.trim();
+    if (keyword.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _hasRemoteResults = false;
+          _remoteForums = <Forum>[];
+          _remoteUsers = <TiebaUser>[];
+          _remoteThreads = <TiebaThread>[];
+        });
+      }
+      return;
+    }
+    if (_searchingRemote || keyword.length < 2) return;
+    final state = FeibaScope.of(context);
+    if (!state.remoteMode) return;
+    setState(() => _searchingRemote = true);
+    final result = await state.searchRemote(keyword);
+    if (!mounted) return;
+    setState(() {
+      _searchingRemote = false;
+      _hasRemoteResults = true;
+      _remoteForums = result.forums;
+      _remoteUsers = result.users;
+      _remoteThreads = result.threads;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final state = FeibaScope.of(context);
     final hasQuery = _query.trim().isNotEmpty;
-    final forumResults = state.searchForums(_query);
-    final threadResults = state.searchThreads(_query);
-    final userResults = state.searchUsers(_query);
+    final forumResults = _hasRemoteResults ? _remoteForums : state.searchForums(_query);
+    final threadResults = _hasRemoteResults ? _remoteThreads : state.searchThreads(_query);
+    final userResults = _hasRemoteResults ? _remoteUsers : state.searchUsers(_query);
     return Scaffold(
       appBar: AppBar(
         title: TextField(
@@ -50,8 +87,14 @@ class _SearchPageState extends State<SearchPage> {
             border: OutlineInputBorder(),
             isDense: true,
           ),
-          onChanged: (value) => setState(() => _query = value),
-          onSubmitted: (value) => state.addSearchHistory(value),
+          onChanged: (value) {
+            setState(() => _query = value);
+            unawaited(_runRemoteSearch(value));
+          },
+          onSubmitted: (value) {
+            state.addSearchHistory(value);
+            unawaited(_runRemoteSearch(value));
+          },
         ),
       ),
       body: !hasQuery
@@ -77,7 +120,9 @@ class _SearchPageState extends State<SearchPage> {
                 )),
               ],
             )
-          : forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty
+          : _searchingRemote && forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty
               ? const EmptyState(icon: Icons.search_off, message: '没找到相关内容，换个关键词试试')
               : ListView(
                   padding: const EdgeInsets.only(bottom: 24),

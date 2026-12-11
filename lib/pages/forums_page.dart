@@ -69,14 +69,30 @@ class ForumListTile extends StatelessWidget {
   }
 }
 
-/// 单个吧的页面：吧资料、关注按钮、发帖入口与主题列表。
-class ForumDetailPage extends StatelessWidget {
+/// 单个吧的页面：吧资料、关注按钮、发帖入口与主题列表（远程模式下走 frs 真实列表）。
+class ForumDetailPage extends StatefulWidget {
   const ForumDetailPage({super.key, required this.forumId});
 
   final String forumId;
 
   @override
+  State<ForumDetailPage> createState() => _ForumDetailPageState();
+}
+
+class _ForumDetailPageState extends State<ForumDetailPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        FeibaScope.of(context).refreshForumThreads(widget.forumId);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final forumId = widget.forumId;
     final state = FeibaScope.of(context);
     final forum = state.forumById(forumId);
     final threads = state.threadsOfForum(forumId);
@@ -152,6 +168,8 @@ class ForumDetailPage extends StatelessWidget {
               onLike: () => state.toggleLikeThread(thread.id),
               onFavorite: () => state.toggleFavoriteThread(thread.id),
             )),
+          if (state.remoteMode && threads.isNotEmpty)
+            Center(child: TextButton(onPressed: () => state.refreshForumThreads(forumId), child: const Text('加载更多主题'))),
         ],
       ),
     );

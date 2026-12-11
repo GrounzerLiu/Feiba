@@ -6,6 +6,7 @@ import 'account_login.dart';
 import 'forums_page.dart';
 import 'history_page.dart';
 import 'settings_page.dart';
+import 'sign_page.dart';
 import 'thread_page.dart';
 
 /// 「我的」页：当前用户资料、统计与常用入口。
@@ -142,6 +143,16 @@ class ProfilePage extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryPage()));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.event_available_outlined),
+                  title: const Text('吧签到'),
+                  subtitle: Text(state.loggedIn ? '给已关注的吧签到' : '登录后可签到'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignPage()));
                   },
                 ),
                 const Divider(height: 1, indent: 56),

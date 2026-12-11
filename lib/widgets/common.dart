@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../pages/photo_view_page.dart';
 import 'network_image.dart';
 
 /// 用户头像：种子色圆底 + 昵称首字。后续接真实接口时可换成网络头像。
@@ -193,9 +194,12 @@ class ThreadCard extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     itemCount: thread.images.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) => ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: FeibaNetworkImage(url: thread.images[index], width: 140, height: 92),
+                    itemBuilder: (context, index) => GestureDetector(
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PhotoViewPage(images: thread.images, initialIndex: index))),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: FeibaNetworkImage(url: thread.images[index], width: 140, height: 92),
+                      ),
                     ),
                   ),
                 ),

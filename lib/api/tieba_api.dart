@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../models.dart';
 import 'tieba_http.dart';
 
@@ -9,6 +11,9 @@ typedef RemoteSubPosts = ({List<TiebaReply> replies, List<TiebaUser> users});
 
 /// 通知拉取结果。
 typedef RemoteNotifications = ({List<NotificationItem> items, List<TiebaUser> users});
+
+/// 服务端搜索结果。
+typedef RemoteSearch = ({List<Forum> forums, List<TiebaUser> users, List<TiebaThread> threads});
 
 /// 贴吧 JSON 接口数据源：路径与参数对照 TiebaLite 的接口定义
 /// （OfficialTiebaApi / MiniTiebaApi / NewTiebaApi），响应做容错映射。
@@ -227,6 +232,165 @@ class TiebaRemoteDataSource {
     return (items: items, users: users.values.toList());
   }
 
+  /// 吧内主题列表：POST /c/f/frs/page（MiniTiebaApi.forumPage，sort_type 0=按回复时间）。
+  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1}) async {
+    final root = await client.postForm('/c/f/frs/page', <String, String>{
+      'kw': forumName,
+      'pn': '$page',
+      'sort_type': '0',
+      'q_type': '2',
+      'st_type': 'tb_forumlist',
+      'with_group': '0',
+      'rn': '30',
+      'scr_dip': '2.0',
+      'scr_h': '800',
+      'scr_w': '400',
+    });
+    final users = <String, TiebaUser>{};
+    final forums = <String, Forum>{};
+    final threads = <TiebaThread>[];
+    for (final raw in _findList(root, const <String>['thread_list', 'thread', 'list', 'data'])) {
+      final thread = _mapFeedThread(_asMap(raw), users, forums, forceForumId: forumId.isEmpty ? null : forumId);
+      if (thread.id.isNotEmpty) threads.add(thread);
+    }
+    return (users: users.values.toList(), forums: forums.values.toList(), threads: threads);
+  }
+
+  /// 服务端搜索：网页端吧/帖/人三个接口，任一失败不影响其余。
+  Future<RemoteSearch> searchAll(String keyword) async {
+    final users = <String, TiebaUser>{};
+    final forums = <String, Forum>{};
+    final threads = <TiebaThread>[];
+    try {
+      final root = await client.getWebJson('/mo/q/search/forum', query: <String, String>{'word': keyword});
+      for (final raw in _findList(root, const <String>['forum_list', 'list', 'data', 'forums'])) {
+        final forum = tiebaForumFromJson(_asMap(raw));
+        if (forum.id.isNotEmpty) forums[forum.id] = forum;
+      }
+    } catch (_) {
+      // 吧搜索失败时跳过。
+    }
+    try {
+      final root = await client.getWebJson('/mo/q/search/thread', query: <String, String>{'word': keyword, 'pn': '1', 'st': '0', 'tt': '0', 'ct': '2'});
+      for (final raw in _findList(root, const <String>['thread_list', 'thread', 'list', 'data'])) {
+        final thread = _mapFeedThread(_asMap(raw), users, forums);
+        if (thread.id.isNotEmpty) threads.add(thread);
+      }
+    } catch (_) {
+      // 帖子搜索失败时跳过。
+    }
+    try {
+      final root = await client.getWebJson('/mo/q/search/user', query: <String, String>{'word': keyword, '_client_version': '8.0.8.0'});
+      for (final raw in _findList(root, const <String>['user_list', 'list', 'data', 'users'])) {
+        final user = tiebaUserFromJson(_asMap(raw));
+        if (user.id.isNotEmpty) users[user.id] = user;
+      }
+    } catch (_) {
+      // 用户搜索失败时跳过。
+    }
+    return (forums: forums.values.toList(), threads: threads, users: users.values.toList());
+  }
+
+  /// 回复主题：POST /c/c/post/add（OfficialTiebaApi.addPostFlow 的 JSON 字段；TiebaLite 实际发帖走 protobuf）。
+  Future<void> addReply({required String forumId, required String forumName, required String threadId, required String content, required String tbs, String quoteId = ''}) async {
+    final params = <String, String>{
+      'content': content,
+      'fid': forumId,
+      'kw': forumName,
+      'tbs': tbs,
+      'tid': threadId,
+      'reply_uid': 'null',
+      'anonymous': '1',
+      'authsid': 'null',
+      'barrage_time': '0',
+      'can_no_forum': '0',
+      'entrance_type': '0',
+      'from_fourm_id': 'null',
+      'is_ad': '0',
+      'is_barrage': '0',
+      'is_feedback': '0',
+      'new_vcode': '1',
+      'post_from': '3',
+      'takephoto_num': '0',
+      'v_fid': '',
+      'v_fname': '',
+      'vcode_tag': '12',
+      '_client_version': '11.10.8.6',
+    };
+    if (quoteId.isNotEmpty) params['quote_id'] = quoteId;
+    await client.postForm('/c/c/post/add', params, common: false, headers: <String, String>{'User-Agent': 'bdtb for Android 11.10.8.6', if (client.uid.isNotEmpty) 'client_user_token': client.uid});
+  }
+
+  /// 发表主题：POST /c/c/thread/add（MiniTiebaApi.addThreadFlow 的 JSON 字段）。
+  Future<void> addThread({required String forumId, required String forumName, required String title, required String content, required String nameShow, required String tbs}) async {
+    await client.postForm('/c/c/thread/add', <String, String>{
+      'content': content,
+      'kw': forumName,
+      'fid': forumId,
+      'title': title,
+      'is_hide': '0',
+      'is_ntitle': '1',
+      'is_feedback': '0',
+      'reply_uid': 'null',
+      'takephoto_num': '0',
+      'z_id': '',
+      'name_show': nameShow,
+      'entrance_type': '1',
+      'vcode_tag': '12',
+      'new_vcode': '1',
+      'anonymous': '1',
+      'call_from': '2',
+      'can_no_forum': '0',
+      'cuid_gid': '',
+      'tbs': tbs,
+      '_client_version': '11.10.8.6',
+    }, common: false, headers: <String, String>{'User-Agent': 'bdtb for Android 11.10.8.6', if (client.uid.isNotEmpty) 'client_user_token': client.uid});
+  }
+
+  /// 收藏列表：POST /c/f/post/threadstore（NewTiebaApi.threadStore，offset=页码*每页数）。
+  Future<RemoteSnapshot> fetchThreadStore(String uid, {int page = 0}) async {
+    final root = await client.postForm('/c/f/post/threadstore', <String, String>{'rn': '30', 'offset': '${page * 30}', 'user_id': uid});
+    final users = <String, TiebaUser>{};
+    final forums = <String, Forum>{};
+    final threads = <TiebaThread>[];
+    for (final raw in _findList(root, const <String>['thread_list', 'thread', 'list', 'data'])) {
+      final thread = _mapFeedThread(_asMap(raw), users, forums);
+      if (thread.id.isNotEmpty) threads.add(thread.copyWith(favorited: true));
+    }
+    return (users: users.values.toList(), forums: forums.values.toList(), threads: threads);
+  }
+
+  /// 收藏主题：POST /c/c/post/addstore，data 为 CollectDataBean(pid,tid,status,type) 的 Gson JSON 数组（对照 MixedTiebaApiImpl.addStore）。
+  Future<void> addStore(String threadId, String postId, String tbs) async {
+    final data = jsonEncode(<dynamic>[<String, dynamic>{'pid': threadId, 'tid': postId, 'status': '0', 'type': '0'}]);
+    await client.postForm('/c/c/post/addstore', <String, String>{'data': data, 'tbs': tbs});
+  }
+
+  Future<void> removeStore(String threadId, String tbs) async {
+    await client.postForm('/c/c/post/rmstore', <String, String>{'tid': threadId, 'tbs': tbs});
+  }
+
+  /// 关注/取消关注吧：POST /c/c/forum/like 与 unlike（MiniTiebaApi，fid/kw/tbs）。
+  Future<void> setForumFollow({required String forumId, required String forumName, required bool follow, required String tbs}) async {
+    await client.postForm(follow ? '/c/c/forum/like' : '/c/c/forum/unlike', <String, String>{'fid': forumId, 'kw': forumName, 'tbs': tbs});
+  }
+
+  /// 吧签到：POST /c/c/forum/sign（MiniTiebaApi.signAsync，kw/tbs）。
+  Future<void> signForum({required String forumName, required String tbs}) async {
+    await client.postForm('/c/c/forum/sign', <String, String>{'kw': forumName, 'tbs': tbs});
+  }
+
+  /// 我关注的吧列表：POST /c/f/forum/like（OfficialTiebaApi.userLikeForumFlow 列表接口）。
+  Future<List<Forum>> fetchLikedForums(String uid) async {
+    final root = await client.postForm('/c/f/forum/like', <String, String>{'page_no': '1', 'page_size': '50', 'uid': uid});
+    final forums = <String, Forum>{};
+    for (final raw in _findList(root, const <String>['like_forum_list', 'forum_list', 'list', 'forums', 'data'])) {
+      final forum = tiebaForumFromJson(_asMap(raw)).copyWith(isFollowing: true);
+      if (forum.id.isNotEmpty) forums[forum.id] = forum;
+    }
+    return forums.values.toList();
+  }
+
   TiebaUser _authorOf(Map<String, dynamic> item, Map<String, TiebaUser> sink) {
     final authorMap = _asMap(item['author']).isNotEmpty ? _asMap(item['author']) : _asMap(item['user']);
     final user = tiebaUserFromJson(authorMap.isEmpty ? <String, dynamic>{'name': _str(item, const <String>['author_name', 'user_name', 'name_show'])} : authorMap);
@@ -234,7 +398,7 @@ class TiebaRemoteDataSource {
     return user;
   }
 
-  TiebaThread _mapFeedThread(Map<String, dynamic> item, Map<String, TiebaUser> users, Map<String, Forum> forums) {
+  TiebaThread _mapFeedThread(Map<String, dynamic> item, Map<String, TiebaUser> users, Map<String, Forum> forums, {String? forceForumId}) {
     final author = _authorOf(item, users);
     final forumRaw = item['forum'];
     final forum = forumRaw is Map
@@ -243,13 +407,13 @@ class TiebaRemoteDataSource {
             'forum_id': item['forum_id'] ?? item['fid'] ?? item['forumid'],
             'forum_name': _str(item, const <String>['forum_name', 'fname', 'forumname']),
           });
-    if (forum.id.isNotEmpty) forums[forum.id] = forum;
+    if (forceForumId == null && forum.id.isNotEmpty) forums[forum.id] = forum;
     final contentData = tiebaContentText(item['content'] ?? item['first_post_content'] ?? item['abstract'] ?? item['text']);
     final extraImages = _asList(item['img'] ?? item['images']).whereType<String>().toList();
     final replyNum = _intOf(item, const <String>['reply_num', 'post_num', 'reply_count']);
     return TiebaThread(
       id: _str(item, const <String>['tid', 'thread_id', 'id']),
-      forumId: forum.id,
+      forumId: forceForumId ?? forum.id,
       authorId: author.id,
       title: _str(item, const <String>['title']),
       content: contentData.text,
