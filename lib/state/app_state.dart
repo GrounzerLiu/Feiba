@@ -34,6 +34,9 @@ class FeibaState extends ChangeNotifier {
   String currentUserId = 'u_me';
 
   List<String> searchHistory = <String>[];
+  final Map<String, int> _forumSortTypes = <String, int>{};
+
+  int forumSortType(String forumId) => _forumSortTypes[forumId] ?? 0;
   List<TiebaUser> users = <TiebaUser>[];
   List<Forum> forums = <Forum>[];
   List<TiebaThread> threads = <TiebaThread>[];
@@ -439,14 +442,19 @@ class FeibaState extends ChangeNotifier {
     }
   }
 
-  /// 拉取/续拉单个吧的主题列表（page 计数内部维护）。
-  Future<void> refreshForumThreads(String forumId) async {
+  /// 拉取/续拉单个吧的主题列表（page 计数内部维护；sortType 切换时回到第一页）。
+  Future<void> refreshForumThreads(String forumId, {int? sortType}) async {
     final remote = _remote;
     if (!remoteMode || remote == null) return;
     final forum = forumById(forumId);
+    if (sortType != null && sortType != forumSortType(forumId)) {
+      _forumSortTypes[forumId] = sortType;
+      _forumPages[forumId] = 1;
+    }
+    final effectiveSortType = forumSortType(forumId);
     final page = _forumPages[forumId] ?? 1;
     try {
-      final snapshot = await remote.fetchForumThreads(forum.name, forumId: forumId, page: page);
+      final snapshot = await remote.fetchForumThreads(forum.name, forumId: forumId, page: page, sortType: effectiveSortType);
       _mergeUsers(snapshot.users);
       _forumPages[forumId] = page + 1;
       final fresh = snapshot.threads.map(_preserveThreadExtras).toList();
@@ -885,7 +893,7 @@ class FeibaState extends ChangeNotifier {
     }
   }
 
-  void addReply(String threadId, String content) {
+  void addReply(String threadId, String content, {String quoteId = ''}) {
     if (!remoteMode) {
       _mutate(() => repository.addReply(threadId, currentUserId, content));
       return;
@@ -908,7 +916,7 @@ class FeibaState extends ChangeNotifier {
     final remote = _remote;
     if (remote != null && loggedIn) {
       final forum = forumById(thread.forumId);
-      _runRemote(() => remote.addReply(forumId: thread.forumId, forumName: forum.name, threadId: threadId, content: content, tbs: tbs));
+      _runRemote(() => remote.addReply(forumId: thread.forumId, forumName: forum.name, threadId: threadId, content: content, tbs: tbs, quoteId: quoteId));
     }
   }
 
@@ -959,6 +967,16 @@ class FeibaState extends ChangeNotifier {
 
   void setTextScale(double value) {
     textScale = value;
+    notifyListeners();
+  }
+
+  void clearSearchHistory() {
+    searchHistory = <String>[];
+    notifyListeners();
+  }
+
+  void removeSearchHistory(String query) {
+    searchHistory = searchHistory.where((item) => item != query).toList();
     notifyListeners();
   }
 

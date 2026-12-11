@@ -301,11 +301,11 @@ class TiebaRemoteDataSource {
   }
 
   /// 吧内主题列表：POST /c/f/frs/page（MiniTiebaApi.forumPage，sort_type 0=按回复时间）。
-  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1}) async {
+  Future<RemoteSnapshot> fetchForumThreads(String forumName, {String forumId = '', int page = 1, int sortType = 0}) async {
     final root = await client.postForm('/c/f/frs/page', <String, String>{
       'kw': forumName,
       'pn': '$page',
-      'sort_type': '0',
+      'sort_type': '$sortType',
       'q_type': '2',
       'st_type': 'tb_forumlist',
       'with_group': '0',

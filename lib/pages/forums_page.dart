@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/network_image.dart';
+import 'forum_rule_page.dart';
+import 'forum_search_post_page.dart';
 import 'new_thread_page.dart';
 import 'thread_page.dart';
 
@@ -48,9 +51,14 @@ class ForumListTile extends StatelessWidget {
     final theme = Theme.of(context);
     return ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: Color(forum.colorSeed),
-        child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      leading: ClipOval(
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: forum.avatarUrl == null || forum.avatarUrl!.isEmpty
+              ? CircleAvatar(backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)))
+              : FeibaNetworkImage(url: forum.avatarUrl!, width: 40, height: 40, fallback: CircleAvatar(backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)))),
+        ),
       ),
       title: Text(forum.name),
       subtitle: Text(
@@ -96,9 +104,30 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
     final state = FeibaScope.of(context);
     final forum = state.forumById(forumId);
     final threads = state.threadsOfForum(forumId);
+    final sortType = state.forumSortType(forumId);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(forum.name)),
+      appBar: AppBar(
+        title: Text(forum.name),
+        actions: <Widget>[
+          IconButton(
+            tooltip: '搜索本吧帖子',
+            icon: const Icon(Icons.search),
+            onPressed: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumSearchPostPage(forumId: forumId, forumName: forum.name)));
+            },
+          ),
+          PopupMenuButton<int>(
+            tooltip: '排序方式',
+            icon: const Icon(Icons.sort),
+            onSelected: (value) => state.refreshForumThreads(forumId, sortType: value),
+            itemBuilder: (context) => <PopupMenuEntry<int>>[
+              PopupMenuItem<int>(value: 0, child: Row(children: <Widget>[const Text('回复时间'), if (sortType == 0) const Icon(Icons.check, size: 18)])),
+              PopupMenuItem<int>(value: 1, child: Row(children: <Widget>[const Text('发表时间'), if (sortType == 1) const Icon(Icons.check, size: 18)])),
+            ],
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
@@ -111,10 +140,14 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: Color(forum.colorSeed),
-                        child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
+                      ClipOval(
+                        child: SizedBox(
+                          width: 52,
+                          height: 52,
+                          child: forum.avatarUrl == null || forum.avatarUrl!.isEmpty
+                              ? CircleAvatar(radius: 26, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))
+                              : FeibaNetworkImage(url: forum.avatarUrl!, width: 52, height: 52, fallback: CircleAvatar(radius: 26, backgroundColor: Color(forum.colorSeed), child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)))),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -135,6 +168,11 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
                       const SizedBox(width: 16),
                       Text('主题 ${formatCount(forum.threadCount)}', style: theme.textTheme.bodyMedium),
                       const Spacer(),
+                      OutlinedButton(
+                        onPressed: () => state.signOneForum(forum.id),
+                        child: const Text('签到'),
+                      ),
+                      const SizedBox(width: 8),
                       FilledButton.tonalIcon(
                         onPressed: () => state.toggleFollowForum(forum.id),
                         icon: Icon(forum.isFollowing ? Icons.check : Icons.add),
@@ -158,7 +196,14 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
           if (threads.isEmpty)
             const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧')
           else
-            ...threads.map((thread) => ThreadCard(
+                      ListTile(
+            leading: const Icon(Icons.gavel_outlined),
+            title: const Text('吧规'),
+            subtitle: const Text('查看本吧规则'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumRulePage(forum: forum))),
+          ),
+          ...threads.map((thread) => ThreadCard(
               thread: thread,
               forum: forum,
               author: state.userById(thread.authorId),

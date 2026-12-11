@@ -4,6 +4,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/network_image.dart';
+import 'reply_page.dart';
 
 /// 楼中楼页：父回复 + 子回复列表（对照 TiebaLite SubPostsPage，远程走 /c/f/pb/floor）。
 class SubPostsPage extends StatefulWidget {
@@ -70,6 +71,13 @@ class _SubPostsPageState extends State<SubPostsPage> {
               ],
             ),
           ),
+          IconButton(
+            tooltip: '回复',
+            icon: const Icon(Icons.reply_outlined),
+            onPressed: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: widget.threadId, replyUserName: author.name, quoteId: reply.id)));
+            },
+          ),
           LikeButton(liked: reply.liked, count: reply.likeCount, onTap: () => state.toggleLikeReply(widget.threadId, reply.id)),
         ],
       ),
@@ -83,6 +91,34 @@ class _SubPostsPageState extends State<SubPostsPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('楼中楼')),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: widget.threadId)));
+              if (mounted) {
+                setState(() {
+                  _future = state.fetchSubPosts(widget.threadId, widget.reply.id);
+                });
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              decoration: BoxDecoration(border: Border.all(color: theme.colorScheme.outline), borderRadius: BorderRadius.circular(10)),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Text('写下你的回复…', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 20),
         children: <Widget>[

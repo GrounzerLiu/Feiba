@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/network_image.dart';
 import 'profile_page.dart';
 import 'photo_view_page.dart';
+import 'reply_page.dart';
 import 'subposts_page.dart';
 
 /// 主题页：主帖 + 楼层回复 + 底部回帖框。
@@ -21,7 +22,6 @@ class ThreadPage extends StatefulWidget {
 }
 
 class _ThreadPageState extends State<ThreadPage> {
-  final TextEditingController _controller = TextEditingController();
 
   @override
   void initState() {
@@ -32,23 +32,6 @@ class _ThreadPageState extends State<ThreadPage> {
       state.recordHistory(widget.threadId);
       unawaited(state.refreshThread(widget.threadId));
     });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _send(FeibaState state) {
-    final text = _controller.text.trim();
-    if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('回复内容不能为空')));
-      return;
-    }
-    state.addReply(widget.threadId, text);
-    _controller.clear();
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('回复已发布')));
   }
 
   void _openAuthor(BuildContext context, String userId) {
@@ -147,24 +130,26 @@ class _ThreadPageState extends State<ThreadPage> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: '写下你的回复…',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => _send(state),
-                    ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReplyPage(threadId: thread.id)));
+                  if (mounted) unawaited(state.refreshThread(thread.id));
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: theme.colorScheme.outline),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(onPressed: () => _send(state), child: const Text('发送')),
-                ],
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Text('写下你的回复…', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
