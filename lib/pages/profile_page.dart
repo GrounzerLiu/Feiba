@@ -1,0 +1,258 @@
+import 'package:flutter/material.dart';
+
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+import 'forums_page.dart';
+import 'settings_page.dart';
+import 'thread_page.dart';
+
+/// 「我的」页：当前用户资料、统计与常用入口。
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = FeibaScope.of(context);
+    final user = state.currentUser;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('我的')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: <Widget>[
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      UserAvatar(user: user, radius: 30),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Flexible(child: Text(user.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))),
+                                const SizedBox(width: 8),
+                                LevelBadge(level: user.level),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(user.signature, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: <Widget>[
+                      _StatItem(value: state.followedForums.length.toString(), label: '关注的吧'),
+                      _StatItem(value: state.favoriteThreads.length.toString(), label: '收藏的主题'),
+                      _StatItem(value: state.threadsOfUser(user.id).length.toString(), label: '发表的主题'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SectionTitle('常用入口'),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.bookmark_outline),
+                  title: const Text('我的收藏'),
+                  subtitle: Text('${state.favoriteThreads.length} 篇主题帖'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FavoritesPage()));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('关注的吧'),
+                  subtitle: Text('${state.followedForums.length} 个社区'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ForumsPage()));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('我的主页'),
+                  subtitle: const Text('查看自己发表的主题'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
+                  },
+                ),
+                const Divider(height: 1, indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('设置'),
+                  subtitle: const Text('主题、字号与昵称'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SectionTitle('关于'),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            child: ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('关于 Feiba'),
+              subtitle: const Text('Feiba Flutter 版 · 本地演示数据'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _showAbout(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  const _StatItem({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Column(
+        children: <Widget>[
+          Text(value, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}
+
+void _showAbout(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('关于 Feiba'),
+      content: const Text('Feiba 是参考 TiebaLite 产品形态的 Flutter 复刻版（Android 与 Windows 双平台）。当前版本使用本地种子数据演示完整的浏览、发帖、回帖、点赞、收藏与关注闭环，尚未接入真实贴吧账号与服务器接口。'),
+      actions: <Widget>[TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了'))],
+    ),
+  );
+}
+
+/// 用户主页：资料、关注按钮与该用户发表的主题。
+class UserProfilePage extends StatelessWidget {
+  const UserProfilePage({super.key, required this.userId});
+
+  final String userId;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = FeibaScope.of(context);
+    final user = state.userById(userId);
+    final isMe = user.id == state.currentUserId;
+    final threads = state.threadsOfUser(user.id);
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(user.name)),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: <Widget>[
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: <Widget>[
+                  UserAvatar(user: user, radius: 30),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Flexible(child: Text(user.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))),
+                            const SizedBox(width: 8),
+                            LevelBadge(level: user.level),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(user.signature, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  if (!isMe)
+                    FilledButton.tonalIcon(
+                      onPressed: () => state.toggleFollowUser(user.id),
+                      icon: Icon(user.isFollowing ? Icons.check : Icons.add),
+                      label: Text(user.isFollowing ? '已关注' : '关注'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SectionTitle(isMe ? '我的主题' : 'TA 的主题'),
+          if (threads.isEmpty)
+            const EmptyState(icon: Icons.article_outlined, message: '还没有发表主题帖')
+          else
+            ...threads.map((thread) => ThreadCard(
+              thread: thread,
+              forum: state.forumById(thread.forumId),
+              author: user,
+              onTap: () {
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+              },
+              onLike: () => state.toggleLikeThread(thread.id),
+              onFavorite: () => state.toggleFavoriteThread(thread.id),
+            )),
+        ],
+      ),
+    );
+  }
+}
+
+/// 我的收藏：被收藏的主题帖列表。
+class FavoritesPage extends StatelessWidget {
+  const FavoritesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = FeibaScope.of(context);
+    final threads = state.favoriteThreads;
+    return Scaffold(
+      appBar: AppBar(title: const Text('我的收藏')),
+      body: threads.isEmpty
+          ? const EmptyState(icon: Icons.bookmark_border, message: '还没有收藏的主题帖，在帖子右上角点收藏就能加进来')
+          : ListView(
+              padding: const EdgeInsets.only(top: 8, bottom: 24),
+              children: threads.map((thread) => ThreadCard(
+                thread: thread,
+                forum: state.forumById(thread.forumId),
+                author: state.userById(thread.authorId),
+                onTap: () {
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+                },
+                onLike: () => state.toggleLikeThread(thread.id),
+                onFavorite: () => state.toggleFavoriteThread(thread.id),
+              )).toList(),
+            ),
+    );
+  }
+}

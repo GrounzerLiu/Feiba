@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+import 'new_thread_page.dart';
+import 'thread_page.dart';
+
+/// 吧列表：全部社区与关注开关。
+class ForumsPage extends StatelessWidget {
+  const ForumsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = FeibaScope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('全部的吧')),
+      body: ListView.separated(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: state.forums.length,
+        separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+        itemBuilder: (context, index) {
+          final forum = state.forums[index];
+          return ForumListTile(
+            forum: forum,
+            onTap: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
+            },
+            onFollowTap: () => state.toggleFollowForum(forum.id),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ForumListTile extends StatelessWidget {
+  const ForumListTile({super.key, required this.forum, required this.onTap, required this.onFollowTap});
+
+  final Forum forum;
+  final VoidCallback onTap;
+  final VoidCallback onFollowTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      onTap: onTap,
+      leading: CircleAvatar(
+        backgroundColor: Color(forum.colorSeed),
+        child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      ),
+      title: Text(forum.name),
+      subtitle: Text(
+        '${forum.description}\n关注 ${formatCount(forum.memberCount)} · 主题 ${formatCount(forum.threadCount)}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      ),
+      trailing: IconButton(
+        tooltip: forum.isFollowing ? '已关注，点击取消' : '关注这个吧',
+        onPressed: onFollowTap,
+        icon: Icon(forum.isFollowing ? Icons.favorite : Icons.favorite_border),
+        color: forum.isFollowing ? theme.colorScheme.primary : null,
+      ),
+    );
+  }
+}
+
+/// 单个吧的页面：吧资料、关注按钮、发帖入口与主题列表。
+class ForumDetailPage extends StatelessWidget {
+  const ForumDetailPage({super.key, required this.forumId});
+
+  final String forumId;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = FeibaScope.of(context);
+    final forum = state.forumById(forumId);
+    final threads = state.threadsOfForum(forumId);
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(forum.name)),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: <Widget>[
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: Color(forum.colorSeed),
+                        child: Text(forum.name.substring(0, 1), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(forum.name, style: theme.textTheme.titleLarge),
+                            Text(forum.description, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Text('关注 ${formatCount(forum.memberCount)}', style: theme.textTheme.bodyMedium),
+                      const SizedBox(width: 16),
+                      Text('主题 ${formatCount(forum.threadCount)}', style: theme.textTheme.bodyMedium),
+                      const Spacer(),
+                      FilledButton.tonalIcon(
+                        onPressed: () => state.toggleFollowForum(forum.id),
+                        icon: Icon(forum.isFollowing ? Icons.check : Icons.add),
+                        label: Text(forum.isFollowing ? '已关注' : '关注'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewThreadPage(forumId: forum.id)));
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('发帖'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SectionTitle('主题列表'),
+          if (threads.isEmpty)
+            const EmptyState(icon: Icons.article_outlined, message: '这个吧还没有主题，来发表第一帖吧')
+          else
+            ...threads.map((thread) => ThreadCard(
+              thread: thread,
+              forum: forum,
+              author: state.userById(thread.authorId),
+              onTap: () {
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+              },
+              onLike: () => state.toggleLikeThread(thread.id),
+              onFavorite: () => state.toggleFavoriteThread(thread.id),
+            )),
+        ],
+      ),
+    );
+  }
+}
