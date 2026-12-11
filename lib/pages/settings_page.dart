@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
-import '../theme.dart';
 import '../widgets/common.dart';
+import 'about_page.dart';
 import 'account_login.dart';
+import 'account_manage_page.dart';
+import 'block_settings_page.dart';
+import 'habit_settings_page.dart';
+import 'theme_settings_page.dart';
 
-/// 设置页：深浅色模式、主题种子色、字号与昵称（均为本地设置）。
+/// 设置页：外观、阅读习惯、账号、屏蔽与关于入口（对照 TiebaLite SettingsPage 菜单结构）。
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -43,72 +47,23 @@ class SettingsPage extends StatelessWidget {
           const SectionTitle('外观'),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const ListTile(leading: Icon(Icons.brightness_6_outlined), title: Text('深色模式')),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: SegmentedButton<ThemeMode>(
-                    segments: const <ButtonSegment<ThemeMode>>[
-                      ButtonSegment<ThemeMode>(value: ThemeMode.system, label: Text('跟随系统')),
-                      ButtonSegment<ThemeMode>(value: ThemeMode.light, label: Text('浅色')),
-                      ButtonSegment<ThemeMode>(value: ThemeMode.dark, label: Text('深色')),
-                    ],
-                    selected: <ThemeMode>{state.themeMode},
-                    onSelectionChanged: (selection) => state.setThemeMode(selection.first),
-                  ),
-                ),
-                const Divider(height: 1, indent: 16),
-                const ListTile(leading: Icon(Icons.palette_outlined), title: Text('主题色')),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: feibaSeedColors.map((color) {
-                      final selected = color == state.seedColor;
-                      return GestureDetector(
-                        onTap: () => state.setSeedColor(color),
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: color,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: selected ? theme.colorScheme.onSurface : Colors.transparent, width: 2),
-                          ),
-                          child: selected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('主题'),
+              subtitle: const Text('深色模式与主题色'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ThemeSettingsPage())),
             ),
           ),
           const SectionTitle('阅读'),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              children: <Widget>[
-                ListTile(
-                  leading: const Icon(Icons.format_size),
-                  title: const Text('正文字号'),
-                  subtitle: Text('当前 ${(state.textScale * 100).round()}%'),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                  child: Slider(
-                    value: state.textScale,
-                    min: 0.85,
-                    max: 1.3,
-                    divisions: 9,
-                    label: '${(state.textScale * 100).round()}%',
-                    onChanged: state.setTextScale,
-                  ),
-                ),
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('阅读习惯'),
+              subtitle: const Text('字号、默认排序与图片加载'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HabitSettingsPage())),
             ),
           ),
           const SectionTitle('账号'),
@@ -116,6 +71,14 @@ class SettingsPage extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(
               children: <Widget>[
+                ListTile(
+                  leading: const Icon(Icons.manage_accounts_outlined),
+                  title: const Text('账号管理'),
+                  subtitle: Text(state.loggedIn ? '当前账号：${state.currentUser.name}' : '未登录'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountManagePage())),
+                ),
+                const Divider(height: 1, indent: 56),
                 ListTile(
                   leading: const Icon(Icons.person_outline),
                   title: const Text('昵称'),
@@ -144,13 +107,26 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+          const SectionTitle('屏蔽'),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            child: ListTile(
+              leading: const Icon(Icons.block_outlined),
+              title: const Text('屏蔽设置'),
+              subtitle: const Text('屏蔽列表与隐藏规则'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BlockSettingsPage())),
+            ),
+          ),
           const SectionTitle('关于'),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 12),
-            child: const ListTile(
-              leading: Icon(Icons.info_outline),
-              title: Text('Feiba 1.0.0'),
-              subtitle: Text('Flutter 版 · Android / Windows 双平台'),
+            child: ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('关于'),
+              subtitle: const Text('Feiba 1.0.0 · Flutter 版'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage())),
             ),
           ),
           Padding(

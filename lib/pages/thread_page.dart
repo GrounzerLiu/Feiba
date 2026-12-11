@@ -165,8 +165,9 @@ class _ThreadPageState extends State<ThreadPage> {
   List<Widget> _replyRows(BuildContext context, FeibaState state, TiebaThread thread) {
     final theme = Theme.of(context);
     final rows = <Widget>[];
-    for (var i = 0; i < thread.replies.length; i++) {
-      final reply = thread.replies[i];
+    final visibleReplies = state.hideBlockedContent ? thread.replies.where((reply) => !state.isBlocked(reply.authorId)).toList() : thread.replies;
+    for (var i = 0; i < visibleReplies.length; i++) {
+      final reply = visibleReplies[i];
       final replyAuthor = state.userById(reply.authorId);
       rows.add(
         Padding(

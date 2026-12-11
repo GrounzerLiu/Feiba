@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../state/app_state.dart';
+
 /// 简单网络图片：用 http 拉取字节并在内存缓存，避免引入 cached_network_image/sqflite（Windows 支持风险）。
 class FeibaNetworkImage extends StatefulWidget {
   const FeibaNetworkImage({super.key, required this.url, this.width, this.height, this.fit = BoxFit.cover, this.fallback});
@@ -49,6 +51,21 @@ class _FeibaNetworkImageState extends State<FeibaNetworkImage> {
 
   @override
   Widget build(BuildContext context) {
+    int loadType = 0;
+    try {
+      loadType = FeibaScope.of(context).imageLoadType;
+    } catch (_) {
+      loadType = 0;
+    }
+    if (loadType == 3) {
+      if (widget.fallback != null) return widget.fallback!;
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: const Icon(Icons.image_outlined, size: 20),
+      );
+    }
     return FutureBuilder<Uint8List?>(
       future: _future,
       builder: (context, snapshot) {

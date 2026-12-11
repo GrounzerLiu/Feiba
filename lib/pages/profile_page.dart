@@ -8,6 +8,7 @@ import 'history_page.dart';
 import 'settings_page.dart';
 import 'sign_page.dart';
 import 'thread_page.dart';
+import 'follow_list_page.dart';
 
 /// 「我的」页：当前用户资料、统计与常用入口。
 class ProfilePage extends StatelessWidget {
@@ -244,7 +245,21 @@ class UserProfilePage extends StatelessWidget {
     final threads = state.threadsOfUser(user.id);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(user.name)),
+      appBar: AppBar(
+        title: Text(user.name),
+        actions: <Widget>[
+          if (!isMe)
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (value) {
+                if (value == 'block') state.toggleBlockUser(user.id);
+              },
+              itemBuilder: (context) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(value: 'block', child: Text(state.isBlocked(user.id) ? '解除屏蔽' : '加入黑名单')),
+              ],
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
@@ -278,6 +293,24 @@ class UserProfilePage extends StatelessWidget {
                       icon: Icon(user.isFollowing ? Icons.check : Icons.add),
                       label: Text(user.isFollowing ? '已关注' : '关注'),
                     ),
+                ],
+              ),
+            ),
+          ),
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FollowListPage())),
+                      child: _StatItem(value: user.followingCount.toString(), label: '关注'),
+                    ),
+                  ),
+                  Expanded(child: _StatItem(value: user.fansCount.toString(), label: '粉丝')),
+                  Expanded(child: _StatItem(value: user.postCount.toString(), label: '回贴')),
                 ],
               ),
             ),

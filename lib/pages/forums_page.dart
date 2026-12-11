@@ -93,7 +93,9 @@ class _ForumDetailPageState extends State<ForumDetailPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        FeibaScope.of(context).refreshForumThreads(widget.forumId);
+        final scope = FeibaScope.of(context);
+        scope.recordForumHistory(widget.forumId);
+        scope.refreshForumThreads(widget.forumId);
       }
     });
   }

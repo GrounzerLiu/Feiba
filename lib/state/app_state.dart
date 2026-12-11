@@ -36,7 +36,49 @@ class FeibaState extends ChangeNotifier {
   List<String> searchHistory = <String>[];
   final Map<String, int> _forumSortTypes = <String, int>{};
 
-  int forumSortType(String forumId) => _forumSortTypes[forumId] ?? 0;
+  int defaultSortType = 0;
+
+  int forumSortType(String forumId) => _forumSortTypes[forumId] ?? defaultSortType;
+
+  void setDefaultSortType(int value) {
+    defaultSortType = value;
+    notifyListeners();
+  }
+
+  int imageLoadType = 0;
+
+  void setImageLoadType(int value) {
+    imageLoadType = value;
+    notifyListeners();
+  }
+
+  bool hideBlockedContent = false;
+
+  void setHideBlockedContent(bool value) {
+    hideBlockedContent = value;
+    notifyListeners();
+  }
+
+  final Set<String> blockedUserIds = <String>{};
+  final List<String> historyForumIds = <String>[];
+
+  bool isBlocked(String userId) => blockedUserIds.contains(userId);
+
+  void toggleBlockUser(String userId) {
+    if (!blockedUserIds.remove(userId)) blockedUserIds.add(userId);
+    notifyListeners();
+  }
+
+  void recordForumHistory(String forumId) {
+    if (historyForumIds.contains(forumId)) historyForumIds.remove(forumId);
+    historyForumIds.insert(0, forumId);
+    notifyListeners();
+  }
+
+  void clearForumHistory() {
+    historyForumIds.clear();
+    notifyListeners();
+  }
   List<TiebaUser> users = <TiebaUser>[];
   List<Forum> forums = <Forum>[];
   List<TiebaThread> threads = <TiebaThread>[];

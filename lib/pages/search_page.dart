@@ -9,7 +9,8 @@ import 'forums_page.dart';
 import 'profile_page.dart';
 import 'thread_page.dart';
 
-/// 搜索页：按吧、主题帖、用户三个维度聚合结果，空查询时展示历史与热门吧。
+/// 搜索页：吧/主题帖/用户三个页签（对照 TiebaLite SearchPage 的 SearchTabRow），
+/// 空查询时展示搜索历史与热门的吧。
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
 
@@ -17,8 +18,9 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> with SingleTickerProviderStateMixin {
   final TextEditingController _controller = TextEditingController();
+  late final TabController _tabController = TabController(length: 3, vsync: this);
   String _query = '';
   List<Forum> _remoteForums = <Forum>[];
   List<TiebaUser> _remoteUsers = <TiebaUser>[];
@@ -29,6 +31,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     _controller.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -69,6 +72,31 @@ class _SearchPageState extends State<SearchPage> {
     });
   }
 
+  Widget _historyView(BuildContext context, FeibaState state) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: <Widget>[
+        const SectionTitle('搜索历史'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: state.searchHistory.map((item) => ActionChip(label: Text(item), onPressed: () => _applyQuery(item))).toList(),
+          ),
+        ),
+        const SectionTitle('热门的吧'),
+        ...state.forums.take(3).map((forum) => ForumListTile(
+          forum: forum,
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
+          },
+          onFollowTap: () => state.toggleFollowForum(forum.id),
+        )),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = FeibaScope.of(context);
@@ -76,6 +104,60 @@ class _SearchPageState extends State<SearchPage> {
     final forumResults = _hasRemoteResults ? _remoteForums : state.searchForums(_query);
     final threadResults = _hasRemoteResults ? _remoteThreads : state.searchThreads(_query);
     final userResults = _hasRemoteResults ? _remoteUsers : state.searchUsers(_query);
+    final allEmpty = forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty;
+    Widget forumTab() {
+      if (!hasQuery) return _historyView(context, state);
+      if (_searchingRemote && allEmpty) return const Center(child: CircularProgressIndicator());
+      if (forumResults.isEmpty) return const EmptyState(icon: Icons.search_off, message: '没找到相关的吧');
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: forumResults.map((forum) => ForumListTile(
+          forum: forum,
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
+          },
+          onFollowTap: () => state.toggleFollowForum(forum.id),
+        )).toList(),
+      );
+    }
+
+    Widget threadTab() {
+      if (!hasQuery) return _historyView(context, state);
+      if (_searchingRemote && allEmpty) return const Center(child: CircularProgressIndicator());
+      if (threadResults.isEmpty) return const EmptyState(icon: Icons.search_off, message: '没找到相关主题帖');
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: threadResults.map((thread) => ThreadCard(
+          thread: thread,
+          forum: state.forumById(thread.forumId),
+          author: state.userById(thread.authorId),
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
+          },
+          onLike: () => state.toggleLikeThread(thread.id),
+          onFavorite: () => state.toggleFavoriteThread(thread.id),
+        )).toList(),
+      );
+    }
+
+    Widget userTab() {
+      if (!hasQuery) return _historyView(context, state);
+      if (_searchingRemote && allEmpty) return const Center(child: CircularProgressIndicator());
+      if (userResults.isEmpty) return const EmptyState(icon: Icons.search_off, message: '没找到相关用户');
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: userResults.map((user) => ListTile(
+          leading: UserAvatar(user: user),
+          title: Text(user.name),
+          subtitle: Text(user.signature, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: LevelBadge(level: user.level),
+          onTap: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
+          },
+        )).toList(),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: TextField(
@@ -96,74 +178,15 @@ class _SearchPageState extends State<SearchPage> {
             unawaited(_runRemoteSearch(value));
           },
         ),
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const <Widget>[Tab(text: '吧'), Tab(text: '主题帖'), Tab(text: '用户')],
+        ),
       ),
-      body: !hasQuery
-          ? ListView(
-              padding: const EdgeInsets.only(bottom: 24),
-              children: <Widget>[
-                const SectionTitle('搜索历史'),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: state.searchHistory.map((item) => ActionChip(label: Text(item), onPressed: () => _applyQuery(item))).toList(),
-                  ),
-                ),
-                const SectionTitle('热门的吧'),
-                ...state.forums.take(3).map((forum) => ForumListTile(
-                  forum: forum,
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
-                  },
-                  onFollowTap: () => state.toggleFollowForum(forum.id),
-                )),
-              ],
-            )
-          : _searchingRemote && forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty
-              ? const Center(child: CircularProgressIndicator())
-              : forumResults.isEmpty && threadResults.isEmpty && userResults.isEmpty
-              ? const EmptyState(icon: Icons.search_off, message: '没找到相关内容，换个关键词试试')
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  children: <Widget>[
-                    if (forumResults.isNotEmpty) ...<Widget>[
-                      const SectionTitle('吧'),
-                      ...forumResults.map((forum) => ForumListTile(
-                        forum: forum,
-                        onTap: () {
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForumDetailPage(forumId: forum.id)));
-                        },
-                        onFollowTap: () => state.toggleFollowForum(forum.id),
-                      )),
-                    ],
-                    if (userResults.isNotEmpty) ...<Widget>[
-                      const SectionTitle('用户'),
-                      ...userResults.map((user) => ListTile(
-                        leading: UserAvatar(user: user),
-                        title: Text(user.name),
-                        subtitle: Text(user.signature, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        trailing: LevelBadge(level: user.level),
-                        onTap: () {
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfilePage(userId: user.id)));
-                        },
-                      )),
-                    ],
-                    if (threadResults.isNotEmpty) ...<Widget>[
-                      const SectionTitle('主题帖'),
-                      ...threadResults.map((thread) => ThreadCard(
-                        thread: thread,
-                        forum: state.forumById(thread.forumId),
-                        author: state.userById(thread.authorId),
-                        onTap: () {
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ThreadPage(threadId: thread.id)));
-                        },
-                        onLike: () => state.toggleLikeThread(thread.id),
-                        onFavorite: () => state.toggleFavoriteThread(thread.id),
-                      )),
-                    ],
-                  ],
-                ),
+      body: TabBarView(
+        controller: _tabController,
+        children: <Widget>[forumTab(), threadTab(), userTab()],
+      ),
     );
   }
 }
